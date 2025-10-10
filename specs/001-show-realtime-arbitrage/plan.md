@@ -59,8 +59,10 @@ Build a real-time crypto arbitrage opportunity monitor that streams BTC/EUR pric
 - WebSocket-only (no REST API fallback)
 - <500MB memory footprint
 - <20% CPU utilization during monitoring
-- 2-second staleness threshold for price data
+- 5-second backend staleness threshold (accounts for network latency, clock skew)
+- 2s/5s UI staleness indicators (info/warning thresholds)
 - 0.3% minimum spread threshold
+- Exchange timestamps for staleness detection (prevents local clock skew issues)
 
 **Scale/Scope**: 
 - 2 exchanges (Kraken, Coinbase)
@@ -90,10 +92,10 @@ Build a real-time crypto arbitrage opportunity monitor that streams BTC/EUR pric
 
 **Test-First Development**:
 - [x] Tests written and approved before implementation? → TDD approach: write tests first, see them fail, then implement
-- [x] Unit tests for trading logic? → Spread calculation, opportunity detection, staleness validation, fee calculation
-- [x] Integration tests for exchange adapters? → Mock WebSocket responses from Kraken/Coinbase
+- [x] Unit tests for trading logic? → Spread calculation, opportunity detection, exchange timestamp-based staleness (5s), fee calculation
+- [x] Integration tests for exchange adapters? → Mock WebSocket responses from Kraken/Coinbase, contract compliance tests
 - [x] Simulation tests with historical data? → Replay historical price ticks to validate latency and accuracy
-- [x] Target ≥85% code coverage for core modules? → Focus on pricing, opportunity detection, WebSocket handlers
+- [x] Target ≥85% code coverage for core modules? → Focus on pricing, opportunity detection, WebSocket handlers, snapshot-based validation
 
 **Modular Exchange Integration**:
 - [x] IExchangeAdapter interface used? → Yes: IExchangeWebSocketClient with Kraken and Coinbase implementations
@@ -123,9 +125,23 @@ specs/001-show-realtime-arbitrage/
 ├── research.md          # Phase 0 output (/plan command)
 ├── data-model.md        # Phase 1 output (/plan command)
 ├── quickstart.md        # Phase 1 output (/plan command)
-├── contracts/           # Phase 1 output (/plan command)
-│   └── signalr-hub.md   # SignalR hub contract
 └── tasks.md             # Phase 2 output (/tasks command - NOT created by /plan)
+
+contracts/               # Root-level exchange API contracts (reusable across features)
+├── CONTRACT_TESTING_APPROACH.md  # Contract-driven testing philosophy
+├── README.md            # Contract structure and versioning documentation
+├── kraken/
+│   └── v2/
+│       └── websocket/
+│           └── ticker/
+│               ├── README.md    # Kraken WebSocket v2 ticker specification
+│               ├── valid-ticker-minimal.json
+│               └── valid-ticker-snapshot.json
+└── coinbase/
+    └── websocket/
+        └── ticker/
+            ├── README.md        # Coinbase WebSocket ticker specification
+            └── valid-ticker.json
 ```
 
 ### Source Code (repository root)
@@ -136,13 +152,13 @@ src/
 │   ├── Hubs/
 │   │   └── ArbitrageHub.cs            # SignalR hub for pushing opportunities
 │   ├── Services/
-│   │   ├── PriceAggregationService.cs # Aggregates prices from both exchanges
-│   │   ├── OpportunityDetectionService.cs # Calculates spreads, detects opportunities
+│   │   ├── PriceAggregationService.cs # Aggregates prices from both exchanges (5s staleness threshold)
+│   │   ├── OpportunityDetectionService.cs # Calculates spreads with snapshot-based validation (race condition protection)
 │   │   └── OpportunityHistoryService.cs   # Maintains last 10 opportunities
 │   ├── Exchanges/
 │   │   ├── IExchangeWebSocketClient.cs    # Interface for exchange adapters
-│   │   ├── KrakenWebSocketClient.cs       # Kraken WebSocket adapter
-│   │   ├── CoinbaseWebSocketClient.cs     # Coinbase WebSocket adapter
+│   │   ├── KrakenWebSocketClient.cs       # Kraken WebSocket v2 adapter (BTC/EUR ticker)
+│   │   ├── CoinbaseWebSocketClient.cs     # Coinbase WebSocket adapter (parses exchange timestamps from "time" field)
 │   │   └── Models/
 │   │       ├── PriceUpdate.cs             # Price update DTO
 │   │       └── ExchangeConnectionStatus.cs
@@ -161,7 +177,7 @@ src/
 │   │   └── Index.razor                 # Professional trading terminal dashboard
 │   ├── Shared/
 │   │   ├── OpportunityCard.razor       # Dense data table for opportunities
-│   │   ├── PriceDisplay.razor          # High-contrast price display
+│   │   ├── PriceDisplay.razor          # High-contrast price display with fixed-height staleness indicators (2s info, 5s warning)
 │   │   └── OpportunityHistory.razor    # Professional data table (last 10)
 │   ├── Services/
 │   │   └── ArbitrageHubConnection.cs   # SignalR client connection manager
@@ -177,20 +193,23 @@ src/
 └── Cryptar.Shared/                     # Shared contracts
     └── DTOs/
         ├── ArbitrageOpportunityDto.cs
-        ├── PriceUpdateDto.cs
+        ├── PriceUpdateDto.cs           # Uses exchange timestamps for staleness detection (5s threshold)
         └── ConnectionStatusDto.cs
 
 tests/
 ├── Cryptar.Backend.Tests/
 │   ├── Unit/
-│   │   ├── OpportunityDetectionTests.cs   # Spread calculation tests
-│   │   ├── StalenessValidationTests.cs    # 2-second threshold tests
+│   │   ├── OpportunityDetectionTests.cs   # Spread calculation tests, snapshot-based validation
+│   │   ├── StalenessValidationTests.cs    # 5-second threshold tests, exchange timestamp-based
 │   │   ├── FeeCalculationTests.cs         # Kraken/Coinbase fee tests
 │   │   └── OpportunityHistoryTests.cs     # Circular buffer tests
 │   ├── Integration/
-│   │   ├── KrakenWebSocketTests.cs        # Mock Kraken responses
-│   │   ├── CoinbaseWebSocketTests.cs      # Mock Coinbase responses
+│   │   ├── KrakenWebSocketTests.cs        # WireMock-based Kraken WebSocket tests
+│   │   ├── CoinbaseWebSocketTests.cs      # WireMock-based Coinbase WebSocket tests
 │   │   └── SignalRHubTests.cs             # Hub push tests
+│   ├── Contract/
+│   │   ├── KrakenWebSocketContractTests.cs    # Contract compliance tests (JSON examples from contracts/)
+│   │   └── CoinbaseWebSocketContractTests.cs  # Contract compliance tests (JSON examples from contracts/)
 │   └── Simulation/
 │       └── HistoricalPriceReplayTests.cs  # Latency validation with real data
 │
@@ -215,6 +234,34 @@ benchmarks/
 - **Transitions**: 150-200ms smooth animations for professional feel
 - **Components**: Dense data tables, metric cards, status indicators with subtle pulse animations
 - **Responsive**: Mobile-first approach with breakpoints (md: 768px, lg: 1024px, xl: 1280px)
+- **Layout Stability**: Fixed-height containers prevent layout shift when staleness indicators appear
+
+**Critical Implementation Decisions**:
+
+1. **Exchange Timestamp-Based Staleness Detection**
+   - **Problem**: Using local reception time for staleness checks causes false positives due to network latency and clock skew
+   - **Solution**: Parse and use exchange-provided timestamps (`time` field from Coinbase, implicit from Kraken updates)
+   - **Impact**: More accurate staleness detection, distinguishes stable prices from actual connection issues
+   - **Threshold**: 5 seconds backend rejection (accounts for latency + clock skew), 2s/5s UI indicators (info/warning)
+
+2. **Snapshot-Based Opportunity Validation**
+   - **Problem**: Race condition where prices change during opportunity calculation, leading to invalid opportunities
+   - **Solution**: Capture atomic snapshot of both prices, calculate opportunity, validate snapshot is still current before publishing
+   - **Implementation**: 
+     ```csharp
+     var krakenSnapshot = feed.KrakenPrice!;
+     var coinbaseSnapshot = feed.CoinbasePrice!;
+     // ... calculate opportunity ...
+     if (feed.KrakenPrice != krakenSnapshot || feed.CoinbasePrice != coinbaseSnapshot)
+         return null; // Prices changed, opportunity invalid
+     ```
+   - **Impact**: Prevents showing stale/invalid arbitrage opportunities in high-frequency update scenarios
+
+3. **Contract-Driven Testing**
+   - **Approach**: Exchange API specifications are the single source of truth
+   - **Structure**: Root-level `contracts/` directory with exchange-centric organization (e.g., `contracts/kraken/v2/websocket/ticker/`)
+   - **Validation**: JSON contract examples loaded at runtime, meta-tests validate contract files themselves
+   - **Benefits**: Reusable across features, version-aware, explicit contract compliance testing
 
 ## Phase 0: Outline & Research
 

@@ -40,7 +40,7 @@
 - Q: What is the target platform for the real-time arbitrage UI? → A: Desktop web browser (single-page web app, responsive design)
 - Q: What is the minimum spread percentage to identify an arbitrage opportunity? → A: 0.3% spread (balanced, covers typical exchange fees)
 - Q: How should the system handle WebSocket disconnections and reconnection attempts? → A: Fast retry with backoff (3 immediate retries, then exponential backoff, indefinite)
-- Q: What is the maximum age for price data before it should be rejected as too stale? → A: 2 seconds (strict, handles slow exchange updates)
+- Q: What is the maximum age for price data before it should be rejected as too stale? → A: Use exchange timestamp when available (Coinbase provides it). Show info notice >2s (prices may be stable), warning >5s (connection issue). This distinguishes between stable prices vs stale data.
 - Q: When one exchange's WebSocket connection fails (but the other remains connected), what should the system do? → A: Continue monitoring with single exchange (show warning, no arbitrage possible)
 - Q: Should the UI show only current live opportunities, or also display historical opportunities from the past session? → A: Recent history (show last 10 opportunities from current session, keep in memory)
 - Q: Do Kraken and Coinbase WebSocket price feeds require authentication, or are they public feeds? → A: Public feeds (no authentication required for price data)
@@ -89,7 +89,7 @@ A crypto trader opens the arbitrage monitoring application to identify profitabl
 - **FR-009**: System MUST NOT implement REST API polling as fallback (WebSocket-only per requirement)
 - **FR-010**: System MUST display a sleek, dark-themed UI with real-time opportunity updates
 - **FR-011**: System MUST handle WebSocket disconnections gracefully with reconnection strategy: 3 immediate retry attempts, then exponential backoff (1s, 2s, 4s, 8s, 16s, max 32s), retrying indefinitely until connection restored
-- **FR-012**: System MUST reject price data older than 2 seconds to prevent trading on outdated information
+- **FR-012**: System MUST use exchange timestamp when available (Coinbase provides it) to detect staleness. Display info notice for data >2s old (may indicate stable prices), warning for >5s old (potential connection issue). This distinguishes stable market conditions from truly stale data.
 - **FR-013**: System MUST log all price updates, opportunity detections, and connection events with structured logging for observability
 - **FR-014**: System MUST expose health check showing WebSocket connection status for both exchanges
 - **FR-020**: System MUST continue monitoring when only one exchange is connected, display prominent warning that arbitrage detection is unavailable, show price feed from connected exchange, and suppress opportunity detection until both exchanges reconnect

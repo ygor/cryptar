@@ -32,20 +32,25 @@ public class OpportunityDetectionService
             return null;
         }
 
-        // Calculate both directions
+        // CRITICAL: Capture snapshot of both prices atomically
+        // If either price changes during calculation, the opportunity is invalid
+        var krakenSnapshot = feed.KrakenPrice!;
+        var coinbaseSnapshot = feed.CoinbasePrice!;
+
+        // Calculate both directions using the snapshot
         var krakenToCoinbase = CalculateOpportunity(
             buyExchange: "Kraken",
             sellExchange: "Coinbase",
-            buyPrice: feed.KrakenPrice!.AskPrice,
-            sellPrice: feed.CoinbasePrice!.BidPrice,
+            buyPrice: krakenSnapshot.AskPrice,
+            sellPrice: coinbaseSnapshot.BidPrice,
             feed.TradingPair
         );
 
         var coinbaseToKraken = CalculateOpportunity(
             buyExchange: "Coinbase",
             sellExchange: "Kraken",
-            buyPrice: feed.CoinbasePrice!.AskPrice,
-            sellPrice: feed.KrakenPrice!.BidPrice,
+            buyPrice: coinbaseSnapshot.AskPrice,
+            sellPrice: krakenSnapshot.BidPrice,
             feed.TradingPair
         );
 
@@ -57,6 +62,14 @@ public class OpportunityDetectionService
         // Check if meets threshold
         if (!bestOpportunity.MeetsThreshold(_spreadThreshold))
         {
+            return null;
+        }
+
+        // CRITICAL: Validate snapshot is still current
+        // If either price has been updated since we captured the snapshot, this opportunity is stale
+        if (feed.KrakenPrice != krakenSnapshot || feed.CoinbasePrice != coinbaseSnapshot)
+        {
+            _logger.LogWarning("⚠️ Opportunity invalidated - prices changed during calculation");
             return null;
         }
 

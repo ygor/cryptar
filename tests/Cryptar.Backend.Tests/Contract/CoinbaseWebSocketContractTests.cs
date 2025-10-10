@@ -373,8 +373,9 @@ public class CoinbaseWebSocketContractTests
         result.BidPrice.Should().BePositive("bid must be positive per contract");
         result.AskPrice.Should().BePositive("ask must be positive per contract");
         result.AskPrice.Should().BeGreaterThanOrEqualTo(result.BidPrice, "ask >= bid per contract");
-        result.Timestamp.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(5), 
-            "timestamp should be recent");
+        // Timestamp should be parsed from the "time" field in the message
+        result.Timestamp.Should().Be(DateTimeOffset.Parse("2025-10-10T18:47:00.123456Z"), 
+            "timestamp should be parsed from exchange 'time' field per contract");
     }
 
     #endregion

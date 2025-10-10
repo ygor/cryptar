@@ -36,10 +36,10 @@ public class PriceUpdateTests
     }
 
     [Fact]
-    public void IsStale_ShouldReturnTrue_WhenDataIsOlderThan2Seconds()
+    public void IsStale_ShouldReturnTrue_WhenDataIsOlderThan5Seconds()
     {
         // Arrange
-        var timestamp = DateTimeOffset.UtcNow.AddSeconds(-3);
+        var timestamp = DateTimeOffset.UtcNow.AddSeconds(-6);
         var priceUpdate = new PriceUpdateDto
         {
             Exchange = "Kraken",
@@ -53,14 +53,14 @@ public class PriceUpdateTests
         var isStale = priceUpdate.IsStale(DateTimeOffset.UtcNow);
 
         // Assert
-        isStale.Should().BeTrue("price data older than 2 seconds should be considered stale");
+        isStale.Should().BeTrue("price data older than 5 seconds should be considered stale");
     }
 
     [Fact]
-    public void IsStale_ShouldReturnFalse_WhenDataIsWithin2Seconds()
+    public void IsStale_ShouldReturnFalse_WhenDataIsWithin5Seconds()
     {
         // Arrange
-        var timestamp = DateTimeOffset.UtcNow.AddSeconds(-1);
+        var timestamp = DateTimeOffset.UtcNow.AddSeconds(-4);
         var priceUpdate = new PriceUpdateDto
         {
             Exchange = "Kraken",
@@ -74,7 +74,7 @@ public class PriceUpdateTests
         var isStale = priceUpdate.IsStale(DateTimeOffset.UtcNow);
 
         // Assert
-        isStale.Should().BeFalse("price data within 2 seconds should not be considered stale");
+        isStale.Should().BeFalse("price data within 5 seconds should not be considered stale");
     }
 
     [Fact]

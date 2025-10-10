@@ -11,7 +11,12 @@ public class PriceUpdateDto
     public bool IsStale(DateTimeOffset now)
     {
         var age = now - Timestamp;
-        return age.TotalSeconds > 2;
+        // 5 second threshold allows for:
+        // - Network latency (50-200ms)
+        // - Clock skew between servers (±100-500ms)
+        // - Processing delays
+        // While still rejecting truly stale data
+        return age.TotalSeconds > 5;
     }
 
     public bool IsValid()

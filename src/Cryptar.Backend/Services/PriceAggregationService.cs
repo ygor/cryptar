@@ -9,7 +9,7 @@ public class PriceAggregationService
 {
     private readonly ILogger<PriceAggregationService> _logger;
     private readonly ConcurrentDictionary<string, PriceFeed> _priceFeeds = new();
-    private readonly TimeSpan _stalenessThreshold = TimeSpan.FromSeconds(2);
+    private readonly TimeSpan _stalenessThreshold = TimeSpan.FromSeconds(5);
 
     public event Action<PriceFeed>? OnPriceFeedUpdated;
 

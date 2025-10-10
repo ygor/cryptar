@@ -110,7 +110,7 @@ public class PriceAggregationServiceTests
     }
 
     [Fact]
-    public async Task UpdatePrice_ShouldRejectStaleData_OlderThan2Seconds()
+    public async Task UpdatePrice_ShouldRejectStaleData_OlderThan5Seconds()
     {
         // Arrange
         var service = new PriceAggregationService(_loggerMock.Object);
@@ -120,7 +120,7 @@ public class PriceAggregationServiceTests
             TradingPair = "BTC/EUR",
             BidPrice = 50000.00m,
             AskPrice = 50005.00m,
-            Timestamp = DateTimeOffset.UtcNow.AddSeconds(-3) // Stale
+            Timestamp = DateTimeOffset.UtcNow.AddSeconds(-6) // Stale
         };
 
         // Act
@@ -132,7 +132,7 @@ public class PriceAggregationServiceTests
     }
 
     [Fact]
-    public async Task UpdatePrice_ShouldAcceptFreshData_Within2Seconds()
+    public async Task UpdatePrice_ShouldAcceptFreshData_Within5Seconds()
     {
         // Arrange
         var service = new PriceAggregationService(_loggerMock.Object);

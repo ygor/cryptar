@@ -163,6 +163,17 @@ public class CoinbaseWebSocketClient : IExchangeWebSocketClient, IDisposable
                 var bidStr = root.GetProperty("best_bid").GetString();
                 var askStr = root.GetProperty("best_ask").GetString();
 
+                // Parse exchange timestamp (Coinbase provides "time" field)
+                DateTimeOffset timestamp = DateTimeOffset.UtcNow; // Default to now if parsing fails
+                if (root.TryGetProperty("time", out var timeElement))
+                {
+                    var timeStr = timeElement.GetString();
+                    if (!string.IsNullOrEmpty(timeStr) && DateTimeOffset.TryParse(timeStr, out var parsedTime))
+                    {
+                        timestamp = parsedTime;
+                    }
+                }
+
                 if (decimal.TryParse(bidStr, NumberStyles.Any, CultureInfo.InvariantCulture, out var bid) && 
                     decimal.TryParse(askStr, NumberStyles.Any, CultureInfo.InvariantCulture, out var ask))
                 {
@@ -191,7 +202,7 @@ public class CoinbaseWebSocketClient : IExchangeWebSocketClient, IDisposable
                         TradingPair = tradingPair,
                         BidPrice = bid,
                         AskPrice = ask,
-                        Timestamp = DateTimeOffset.UtcNow
+                        Timestamp = timestamp // Use exchange timestamp
                     };
                 }
             }
