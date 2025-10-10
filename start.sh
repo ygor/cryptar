@@ -25,10 +25,10 @@ echo ""
 echo "${GREEN}✅ Build complete!${NC}"
 echo ""
 echo "${BLUE}🔧 Starting Backend (ASP.NET Core)...${NC}"
-echo "   Backend will be available at: http://localhost:5000"
+echo "   Backend will be available at: http://localhost:5100"
 echo ""
 echo "${BLUE}🎨 Starting Frontend (Blazor WASM)...${NC}"
-echo "   Frontend will be available at: http://localhost:5001"
+echo "   Frontend will be available at: http://localhost:5101"
 echo ""
 echo "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo "${GREEN}  🎉 Application Starting!${NC}"
@@ -37,25 +37,61 @@ echo ""
 echo "Press Ctrl+C to stop all services"
 echo ""
 
+# Store PIDs for cleanup
+BACKEND_PID=""
+FRONTEND_PID=""
+
 # Function to cleanup on exit
 cleanup() {
     echo ""
     echo "${BLUE}🛑 Stopping services...${NC}"
-    kill $(jobs -p) 2>/dev/null || true
+    
+    # Kill backend and its children
+    if [ -n "$BACKEND_PID" ]; then
+        echo "  Stopping backend (PID: $BACKEND_PID)..."
+        kill -TERM $BACKEND_PID 2>/dev/null || true
+        # Also kill any child processes
+        pkill -P $BACKEND_PID 2>/dev/null || true
+    fi
+    
+    # Kill frontend and its children
+    if [ -n "$FRONTEND_PID" ]; then
+        echo "  Stopping frontend (PID: $FRONTEND_PID)..."
+        kill -TERM $FRONTEND_PID 2>/dev/null || true
+        # Also kill any child processes
+        pkill -P $FRONTEND_PID 2>/dev/null || true
+    fi
+    
+    # Wait a moment for graceful shutdown
+    sleep 1
+    
+    # Force kill if still running
+    if [ -n "$BACKEND_PID" ] && kill -0 $BACKEND_PID 2>/dev/null; then
+        kill -9 $BACKEND_PID 2>/dev/null || true
+    fi
+    if [ -n "$FRONTEND_PID" ] && kill -0 $FRONTEND_PID 2>/dev/null; then
+        kill -9 $FRONTEND_PID 2>/dev/null || true
+    fi
+    
+    # Kill any remaining Cryptar processes
+    pkill -f "Cryptar.Backend" 2>/dev/null || true
+    pkill -f "Cryptar.Frontend" 2>/dev/null || true
+    
     echo "${GREEN}✅ All services stopped${NC}"
     exit 0
 }
 
-# Trap Ctrl+C
-trap cleanup INT TERM
+# Trap Ctrl+C and other signals
+trap cleanup INT TERM EXIT
 
 # Start backend in background
 (
     cd src/Cryptar.Backend
-    dotnet run --no-build
+    dotnet run --no-build --urls "http://localhost:5100"
 ) &
 
 BACKEND_PID=$!
+echo "  Backend started (PID: $BACKEND_PID)"
 
 # Give backend time to start
 sleep 2
@@ -63,10 +99,11 @@ sleep 2
 # Start frontend in background
 (
     cd src/Cryptar.Frontend
-    dotnet run --no-build
+    dotnet run --no-build --urls "http://localhost:5101"
 ) &
 
 FRONTEND_PID=$!
+echo "  Frontend started (PID: $FRONTEND_PID)"
 
 # Wait for both processes
 wait $BACKEND_PID $FRONTEND_PID

@@ -1,6 +1,7 @@
 namespace Cryptar.Backend.Tests.Contract;
 
 using Cryptar.Backend.Exchanges;
+using Cryptar.Backend.Tests.Helpers;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -26,6 +27,67 @@ public class CoinbaseWebSocketContractTests
     {
         _client = new CoinbaseWebSocketClient(NullLogger<CoinbaseWebSocketClient>.Instance);
     }
+
+    #region Meta-Test: Validate Contract Specification Examples
+
+    /// <summary>
+    /// META-TEST: Validates that the canonical example from the contract specification
+    /// parses correctly. This ensures the spec itself is accurate.
+    /// 
+    /// Reference: specs/001-show-realtime-arbitrage/contracts/examples/coinbase/valid-ticker-minimal.json
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Contract")]
+    [Trait("Exchange", "Coinbase")]
+    [Trait("Type", "MetaTest")]
+    public void MetaTest_ContractExampleFile_ValidTickerMinimal_MustParseSuccessfully()
+    {
+        // Load the EXACT example from the contract specification file
+        // If this test fails, the spec file itself is wrong
+        var canonicalExample = ContractExamples.LoadCoinbase("valid-ticker-minimal.json");
+
+        var result = _client.ParseMessage(canonicalExample);
+
+        result.Should().NotBeNull("canonical example from spec file must parse successfully");
+        result!.Exchange.Should().Be("Coinbase");
+        result.TradingPair.Should().Be("BTC/EUR", "BTC-EUR from Coinbase converts to BTC/EUR internally");
+        result.BidPrice.Should().Be(50100.00m);
+        result.AskPrice.Should().Be(50105.00m);
+    }
+
+    /// <summary>
+    /// COMPREHENSIVE CONTRACT TEST: Validates all contract examples at once.
+    /// This test ensures that every example in the spec directory matches expected behavior.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Contract")]
+    [Trait("Exchange", "Coinbase")]
+    [Trait("Type", "Comprehensive")]
+    [InlineData("valid-ticker-minimal.json", true)]
+    [InlineData("invalid-wrong-type.json", false)]
+    [InlineData("invalid-empty-product-id.json", false)]
+    [InlineData("invalid-bid-zero.json", false)]
+    [InlineData("invalid-ask-less-than-bid.json", false)]
+    public void Contract_AllCoinbaseExamples_MustMatchExpectedBehavior(string filename, bool shouldParse)
+    {
+        // Load JSON from contract example file
+        var json = ContractExamples.LoadCoinbase(filename);
+        
+        // Parse the message
+        var result = _client.ParseMessage(json);
+        
+        // Verify expected behavior based on filename convention
+        if (shouldParse)
+        {
+            result.Should().NotBeNull($"contract example '{filename}' should parse successfully per spec");
+        }
+        else
+        {
+            result.Should().BeNull($"contract example '{filename}' should be rejected per spec");
+        }
+    }
+
+    #endregion
 
     #region Contract Requirement 1: Message Structure
 

@@ -1,0 +1,12 @@
+{
+  "channel": "ticker",
+  "type": "snapshot",
+  "data": [
+    {
+      "symbol": "BTC/EUR",
+      "bid": 99052.7,
+      "ask": 99188.7
+    }
+  ]
+}
+

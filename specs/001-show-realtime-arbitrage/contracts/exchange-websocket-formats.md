@@ -41,7 +41,7 @@
   "method": "subscribe",
   "params": {
     "channel": "ticker",
-    "symbol": ["BTCEUR"]
+    "symbol": ["BTC/EUR"]
   }
 }
 ```
@@ -50,10 +50,12 @@
 - `method` (string, required): Must be `"subscribe"`
 - `params` (object, required):
   - `channel` (string, required): Must be `"ticker"` for price data
-  - `symbol` (array of strings, required): Trading pairs in Kraken format (no slash)
-    - Example: `"BTC/EUR"` → `"BTCEUR"`
+  - `symbol` (array of strings, required): Trading pairs in Kraken format (WITH slash)
+    - Example: `"BTC/EUR"` → `"BTC/EUR"` (Kraken v2 uses BTC)
 
-**Trading Pair Format**: No separator (e.g., `BTCEUR`, `ETHUSD`)
+**Trading Pair Format**: Standard format with slash separator (e.g., `BTC/EUR`, `ETH/USD`)
+
+**⚠️ Important**: Kraken WebSocket v2 uses `BTC` for Bitcoin (not `XBT` as in v1 REST API). The symbol format includes the slash separator.
 
 ---
 
@@ -116,11 +118,13 @@
 }
 ```
 
+**⚠️ CONTRACT TEST REFERENCE**: This exact JSON format MUST be used in contract tests. Copy this example directly into test fixtures to ensure contract adherence.
+
 **Fields** (only fields we use are listed):
 - `channel` (string, required): Must be `"ticker"`
-- `type` (string, required): Must be `"update"`
+- `type` (string, required): Either `"snapshot"` (initial data) or `"update"` (subsequent updates)
 - `data` (array, required): Array of ticker objects
-  - `symbol` (string, required): Trading pair with slash (e.g., `"BTC/EUR"`)
+  - `symbol` (string, required): Trading pair with slash (e.g., `"BTC/EUR"` for Bitcoin)
   - `bid` (number, required): Best bid price
   - `ask` (number, required): Best ask price
   - Other fields (not used by Cryptar): `bid_qty`, `ask_qty`, `last`, `volume`, `vwap`, `low`, `high`, `change`, `change_pct`
@@ -136,6 +140,32 @@
 4. `bid` must be a positive number
 5. `ask` must be a positive number
 6. `ask` must be greater than or equal to `bid`
+
+---
+
+### Canonical Test Examples
+
+**Purpose**: These examples are the **SINGLE SOURCE OF TRUTH** for contract tests. They are stored as separate JSON files and loaded by tests at runtime.
+
+**Location**: `specs/001-show-realtime-arbitrage/contracts/examples/kraken/`
+
+#### Valid Examples
+
+| File | Description | Expected Behavior |
+|------|-------------|-------------------|
+| [`valid-ticker-minimal.json`](examples/kraken/valid-ticker-minimal.json) | Minimal valid ticker update with BTC/EUR | ✅ Parse success, returns `TradingPair="BTC/EUR"` |
+| [`valid-ticker-snapshot.json`](examples/kraken/valid-ticker-snapshot.json) | Initial snapshot message with BTC/EUR | ✅ Parse success, returns `TradingPair="BTC/EUR"` |
+
+#### Invalid Examples
+
+| File | Violation | Expected Behavior |
+|------|-----------|-------------------|
+| [`invalid-missing-channel.json`](examples/kraken/invalid-missing-channel.json) | Missing `channel` field | ❌ Parse returns null |
+| [`invalid-wrong-channel.json`](examples/kraken/invalid-wrong-channel.json) | `channel` != "ticker" | ❌ Parse returns null |
+| [`invalid-bid-zero.json`](examples/kraken/invalid-bid-zero.json) | `bid` = 0 (must be positive) | ❌ Parse returns null |
+| [`invalid-ask-less-than-bid.json`](examples/kraken/invalid-ask-less-than-bid.json) | `ask` < `bid` (market invariant) | ❌ Parse returns null |
+
+**⚠️ CRITICAL**: Contract tests load JSON directly from these files. If you modify a JSON file, tests will automatically use the new version. See [`examples/README.md`](examples/README.md) for details.
 
 ---
 
@@ -197,6 +227,33 @@
 
 **Base URL**: `wss://ws-feed.exchange.coinbase.com`  
 **Documentation**: https://docs.cloud.coinbase.com/exchange/docs/websocket-overview
+
+---
+
+### Canonical Test Examples
+
+**Purpose**: These examples are the **SINGLE SOURCE OF TRUTH** for contract tests. They are stored as separate JSON files and loaded by tests at runtime.
+
+**Location**: `specs/001-show-realtime-arbitrage/contracts/examples/coinbase/`
+
+#### Valid Examples
+
+| File | Description | Expected Behavior |
+|------|-------------|-------------------|
+| [`valid-ticker-minimal.json`](examples/coinbase/valid-ticker-minimal.json) | Minimal valid ticker with BTC-EUR | ✅ Parse success, returns `TradingPair="BTC/EUR"` |
+
+#### Invalid Examples
+
+| File | Violation | Expected Behavior |
+|------|-----------|-------------------|
+| [`invalid-wrong-type.json`](examples/coinbase/invalid-wrong-type.json) | `type` != "ticker" | ❌ Parse returns null |
+| [`invalid-empty-product-id.json`](examples/coinbase/invalid-empty-product-id.json) | Empty `product_id` | ❌ Parse returns null |
+| [`invalid-bid-zero.json`](examples/coinbase/invalid-bid-zero.json) | `best_bid` = 0 (must be positive) | ❌ Parse returns null |
+| [`invalid-ask-less-than-bid.json`](examples/coinbase/invalid-ask-less-than-bid.json) | `best_ask` < `best_bid` (market invariant) | ❌ Parse returns null |
+
+**⚠️ CRITICAL**: Contract tests load JSON directly from these files. If you modify a JSON file, tests will automatically use the new version. See [`examples/README.md`](examples/README.md) for details.
+
+---
 
 ### Connection
 

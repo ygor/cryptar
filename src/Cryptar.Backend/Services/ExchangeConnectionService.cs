@@ -45,11 +45,13 @@ public class ExchangeConnectionService : BackgroundService
             // Wire up price update events to aggregation service
             _krakenClient.OnPriceUpdate += async (priceUpdate) =>
             {
+                _logger.LogInformation("🔵 Kraken OnPriceUpdate event triggered");
                 await _priceAggregation.UpdatePriceAsync(priceUpdate);
             };
 
             _coinbaseClient.OnPriceUpdate += async (priceUpdate) =>
             {
+                _logger.LogInformation("🟢 Coinbase OnPriceUpdate event triggered");
                 await _priceAggregation.UpdatePriceAsync(priceUpdate);
             };
 
@@ -73,15 +75,18 @@ public class ExchangeConnectionService : BackgroundService
             };
 
             // Connect to both exchanges
+            _logger.LogInformation("🚀 Starting connections to Kraken and Coinbase...");
+            
             var connectTasks = new[]
             {
                 ConnectAndSubscribeAsync(_krakenClient, stoppingToken),
                 ConnectAndSubscribeAsync(_coinbaseClient, stoppingToken)
             };
 
+            _logger.LogInformation("⏳ Waiting for both exchanges to connect...");
             await Task.WhenAll(connectTasks);
 
-            _logger.LogInformation("Exchange Connection Service started successfully");
+            _logger.LogInformation("🎊 Exchange Connection Service started successfully - both exchanges connected!");
 
             // Keep service alive
             await Task.Delay(Timeout.Infinite, stoppingToken);
@@ -101,10 +106,27 @@ public class ExchangeConnectionService : BackgroundService
         IExchangeWebSocketClient client,
         CancellationToken cancellationToken)
     {
-        await client.ConnectAsync(cancellationToken);
-        await client.SubscribeAsync(_settings.TradingPair, cancellationToken);
-        _logger.LogInformation("{Exchange} connected and subscribed to {TradingPair}",
-            client.Exchange, _settings.TradingPair);
+        _logger.LogInformation("🔌 Starting ConnectAndSubscribeAsync for {Exchange}", client.Exchange);
+        
+        try
+        {
+            _logger.LogInformation("🔌 Calling ConnectAsync for {Exchange}...", client.Exchange);
+            await client.ConnectAsync(cancellationToken);
+            _logger.LogInformation("✅ ConnectAsync completed for {Exchange}", client.Exchange);
+            
+            _logger.LogInformation("📡 Calling SubscribeAsync for {Exchange} to {TradingPair}...", 
+                client.Exchange, _settings.TradingPair);
+            await client.SubscribeAsync(_settings.TradingPair, cancellationToken);
+            _logger.LogInformation("✅ SubscribeAsync completed for {Exchange}", client.Exchange);
+            
+            _logger.LogInformation("🎉 {Exchange} fully connected and subscribed to {TradingPair}",
+                client.Exchange, _settings.TradingPair);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "❌ Failed to connect or subscribe {Exchange}", client.Exchange);
+            throw;
+        }
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

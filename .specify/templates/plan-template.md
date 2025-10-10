@@ -70,6 +70,11 @@
 - [ ] Integration tests for exchange adapters?
 - [ ] Simulation tests with historical data?
 - [ ] Target ≥85% code coverage for core modules?
+- [ ] **Contract-driven tests** for external APIs (if applicable)?
+  - [ ] API specifications are single source of truth (not duplicated in tests)?
+  - [ ] Contract examples are reusable artifacts loaded by tests?
+  - [ ] Specification itself is validated (proven to match reality)?
+  - [ ] Valid vs invalid examples clearly distinguished?
 
 **Modular Exchange Integration**:
 - [ ] IExchangeAdapter interface used?

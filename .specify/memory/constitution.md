@@ -1,15 +1,29 @@
 <!--
 Sync Impact Report:
-Version: 1.0.0 (Initial Constitution)
-Ratification: 2025-10-10
-Modified Principles: N/A (initial version)
-Added Sections: All sections (initial creation)
+Version: 1.1.0 (Contract-Driven Testing Enhancement)
+Last Amendment: 2025-10-10
+Modified Principles: 
+  - IV. Test-First Development: Added Contract-Driven Testing fundamental principle
+Added Sections: 
+  - Contract-Driven Testing subsection under Principle IV (principle-level, not implementation)
+  - Quality Gates: Added contract validation requirements (no duplication, spec accuracy)
 Removed Sections: None
+Key Changes:
+  - External API specifications must be single source of truth
+  - Contract examples must be reusable artifacts (not embedded in test code)
+  - Specification itself must be validated to match reality
+  - Valid vs invalid examples must be clearly distinguished
+  - Abstraction Level: Principles only, no implementation details (JSON files, helper classes, etc.)
 Templates Requiring Updates:
-  ✅ plan-template.md - Constitution Check section references this document
-  ✅ spec-template.md - Aligned with requirement standards
-  ✅ tasks-template.md - Task categories match principle-driven development
-Follow-up TODOs: None
+  ✅ plan-template.md - Constitution Check includes contract-driven validation
+  ⚠️  spec-template.md - Consider adding contract examples guidance
+  ✅ tasks-template.md - Existing test categories cover contract tests
+Follow-up TODOs: 
+  - Implementation details documented in specs/*/contracts/CONTRACT_TESTING_APPROACH.md
+  - Specific methodology (JSON files, meta-tests) remains in technical documentation
+
+Previous Version: 1.0.0 (Initial Constitution)
+Ratification: 2025-10-10
 -->
 
 # Cryptar Constitution
@@ -61,11 +75,18 @@ Given the financial risk, TDD is mandatory:
 - Unit tests for all trading logic: opportunity detection, order sizing, slippage calculation
 - Integration tests for exchange adapters with mock responses (order placement, balance queries, WebSocket feeds)
 - Simulation tests using historical price data to validate arbitrage strategies
-- Contract tests verifying exchange API response formats (detecting breaking changes)
+- **Contract-driven tests** verifying exchange API response formats (detecting breaking changes)
 - Tests must fail initially, proving they validate intended behavior
 - Minimum 85% code coverage for core trading modules
 
-**Rationale**: Financial software requires extreme reliability. TDD ensures every code path is tested. It documents intended behavior and prevents regressions.
+**Contract-Driven Testing**:
+- **External API specifications are the single source of truth** - never duplicate between documentation and tests
+- Contract examples must be reusable artifacts loaded by tests, not embedded in test code
+- **The specification itself must be validated** - tests must prove the spec matches reality
+- Changes to specifications must automatically affect test behavior (no manual synchronization)
+- Clear distinction required between valid examples (must succeed) and invalid examples (must fail)
+
+**Rationale**: Financial software requires extreme reliability. TDD ensures every code path is tested. Contract-driven testing ensures specifications and tests cannot diverge. This prevents scenarios where both spec and tests are incorrect yet tests pass—a critical failure mode for financial integrations where undetected API changes can cause trading failures and capital loss.
 
 ### V. Modular Exchange Integration
 **Each exchange is an independent, swappable adapter behind a common interface.**
@@ -170,6 +191,8 @@ Resist over-engineering:
 
 **Quality Gates**:
 - All tests pass (unit, integration, contract)
+- **Contract specifications validated against reality** (spec accuracy proven)
+- **No duplication between specifications and test code** (single source of truth)
 - Code coverage ≥85% for core trading modules
 - No critical or high severity linter warnings
 - Benchmark regression check: performance-sensitive paths must not regress >10%
@@ -210,4 +233,4 @@ For day-to-day development guidance aligned with these principles, see `CLAUDE.m
 
 ---
 
-**Version**: 1.0.0 | **Ratified**: 2025-10-10 | **Last Amended**: 2025-10-10
+**Version**: 1.1.0 | **Ratified**: 2025-10-10 | **Last Amended**: 2025-10-10 (Contract-Driven Testing)

@@ -2,10 +2,13 @@ namespace Cryptar.Backend.Tests.Integration.Hubs;
 
 using System;
 using System.Threading.Tasks;
+using Cryptar.Backend.Exchanges;
 using Cryptar.Backend.Hubs;
+using Cryptar.Backend.Models;
 using Cryptar.Shared.DTOs;
 using FluentAssertions;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 
@@ -16,6 +19,35 @@ using Xunit;
 /// </summary>
 public class ArbitrageHubIntegrationTests
 {
+    private readonly Mock<KrakenWebSocketClient> _mockKrakenClient;
+    private readonly Mock<CoinbaseWebSocketClient> _mockCoinbaseClient;
+    private readonly OpportunityHistory _opportunityHistory;
+    private readonly Mock<ILogger<ArbitrageHub>> _mockLogger;
+
+    public ArbitrageHubIntegrationTests()
+    {
+        _mockKrakenClient = new Mock<KrakenWebSocketClient>(
+            Mock.Of<ILogger<KrakenWebSocketClient>>(),
+            null!);
+        _mockCoinbaseClient = new Mock<CoinbaseWebSocketClient>(
+            Mock.Of<ILogger<CoinbaseWebSocketClient>>(),
+            null!);
+        _opportunityHistory = new OpportunityHistory(10);
+        _mockLogger = new Mock<ILogger<ArbitrageHub>>();
+    }
+
+    private ArbitrageHub CreateHub(Mock<IHubCallerClients> mockClients)
+    {
+        var hub = new ArbitrageHub(
+            _mockKrakenClient.Object,
+            _mockCoinbaseClient.Object,
+            _opportunityHistory,
+            _mockLogger.Object)
+        {
+            Clients = mockClients.Object
+        };
+        return hub;
+    }
     [Fact]
     public async Task SendOpportunity_ShouldBroadcastToAllClients()
     {
@@ -25,10 +57,7 @@ public class ArbitrageHubIntegrationTests
         
         mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
 
-        var hub = new ArbitrageHub
-        {
-            Clients = mockClients.Object
-        };
+        var hub = CreateHub(mockClients);
 
         var opportunity = new ArbitrageOpportunityDto
         {
@@ -65,10 +94,7 @@ public class ArbitrageHubIntegrationTests
         
         mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
 
-        var hub = new ArbitrageHub
-        {
-            Clients = mockClients.Object
-        };
+        var hub = CreateHub(mockClients);
 
         var priceUpdate = new PriceUpdateDto
         {
@@ -101,10 +127,7 @@ public class ArbitrageHubIntegrationTests
         
         mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
 
-        var hub = new ArbitrageHub
-        {
-            Clients = mockClients.Object
-        };
+        var hub = CreateHub(mockClients);
 
         var status = ExchangeConnectionStatusDto.CreateConnected("Kraken");
 
@@ -130,10 +153,7 @@ public class ArbitrageHubIntegrationTests
         
         mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
 
-        var hub = new ArbitrageHub
-        {
-            Clients = mockClients.Object
-        };
+        var hub = CreateHub(mockClients);
 
         var opportunities = new List<ArbitrageOpportunityDto>
         {
@@ -173,10 +193,7 @@ public class ArbitrageHubIntegrationTests
         
         mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
 
-        var hub = new ArbitrageHub
-        {
-            Clients = mockClients.Object
-        };
+        var hub = CreateHub(mockClients);
 
         var errorMessage = "WebSocket connection lost";
 
@@ -212,10 +229,7 @@ public class ArbitrageHubIntegrationTests
         
         mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
 
-        var hub = new ArbitrageHub
-        {
-            Clients = mockClients.Object
-        };
+        var hub = CreateHub(mockClients);
 
         // Act - should not throw
         Func<Task> act = async () => await hub.SendOpportunity(null!);
@@ -233,10 +247,7 @@ public class ArbitrageHubIntegrationTests
         
         mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
 
-        var hub = new ArbitrageHub
-        {
-            Clients = mockClients.Object
-        };
+        var hub = CreateHub(mockClients);
 
         var tasks = new List<Task>();
 

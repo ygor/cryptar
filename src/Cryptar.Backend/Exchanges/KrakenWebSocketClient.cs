@@ -61,10 +61,20 @@ public class KrakenWebSocketClient : IExchangeWebSocketClient, IDisposable
     {
         await _reconnectionPolicy.ExecuteAsync(async () =>
         {
-            _logger.LogInformation("Connecting to Kraken WebSocket at {Url}...", WebSocketUrl);
+            _logger.LogInformation("🔵 Kraken: Starting connection to {Url}...", WebSocketUrl);
 
             _webSocket = new ClientWebSocket();
-            await _webSocket.ConnectAsync(new Uri(WebSocketUrl), cancellationToken);
+            
+            try
+            {
+                await _webSocket.ConnectAsync(new Uri(WebSocketUrl), cancellationToken);
+                _logger.LogInformation("🔵 Kraken: WebSocket connection established (State: {State})", _webSocket.State);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "🔵 Kraken: Failed to connect to WebSocket");
+                throw;
+            }
 
             _isConnected = true;
             _reconnectAttempts = 0;
@@ -72,11 +82,12 @@ public class KrakenWebSocketClient : IExchangeWebSocketClient, IDisposable
             var status = ExchangeConnectionStatusDto.CreateConnected(Exchange);
             OnConnectionStatusChanged?.Invoke(status);
 
-            _logger.LogInformation("Connected to Kraken WebSocket");
+            _logger.LogInformation("🔵 Kraken: Connection complete, marked as connected");
 
             // Start receiving messages
             _receiveCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _ = ReceiveMessagesAsync(_receiveCts.Token);
+            _logger.LogInformation("🔵 Kraken: Message receiving task started");
         });
     }
 
@@ -102,12 +113,20 @@ public class KrakenWebSocketClient : IExchangeWebSocketClient, IDisposable
 
     public async Task SubscribeAsync(string tradingPair, CancellationToken cancellationToken)
     {
+        _logger.LogInformation("🔵 Kraken: SubscribeAsync called for {TradingPair}", tradingPair);
+        
         if (!_isConnected || _webSocket == null)
         {
+            _logger.LogError("🔵 Kraken: Cannot subscribe - not connected (IsConnected: {IsConnected}, WebSocket: {WebSocketNull})", 
+                _isConnected, _webSocket == null ? "null" : "not null");
             throw new InvalidOperationException("Cannot subscribe when not connected");
         }
 
-        _logger.LogInformation("Subscribing to {TradingPair} on Kraken", tradingPair);
+        _logger.LogInformation("🔵 Kraken: Connection check passed, preparing subscription");
+
+        // Kraken v2 uses BTC (not XBT) with slash separator
+        // Note: Kraken v1 used XBT (ISO 4217), but v2 appears to use BTC
+        var krakenSymbol = tradingPair; // Keep as-is: BTC/EUR
 
         // Kraken v2 subscription message format
         var subscribeMessage = new
@@ -116,16 +135,27 @@ public class KrakenWebSocketClient : IExchangeWebSocketClient, IDisposable
             @params = new
             {
                 channel = "ticker",
-                symbol = new[] { tradingPair.Replace("/", "") } // BTC/EUR -> BTCEUR
+                symbol = new[] { krakenSymbol }
             }
         };
 
         var json = JsonSerializer.Serialize(subscribeMessage);
-        var bytes = Encoding.UTF8.GetBytes(json);
-        await _webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cancellationToken);
+        _logger.LogInformation("🔵 Kraken: Sending subscription message: {Message}", json);
+        
+        try
+        {
+            var bytes = Encoding.UTF8.GetBytes(json);
+            await _webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cancellationToken);
+            _logger.LogInformation("🔵 Kraken: Subscription message sent successfully");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "🔵 Kraken: Failed to send subscription message");
+            throw;
+        }
 
         _subscriptions[tradingPair] = true;
-        _logger.LogInformation("Subscribed to {TradingPair} on Kraken", tradingPair);
+        _logger.LogInformation("🔵 Kraken: Successfully subscribed to {TradingPair} (sent as {KrakenSymbol})", tradingPair, krakenSymbol);
     }
 
     public bool IsSubscribed(string tradingPair)
@@ -140,11 +170,11 @@ public class KrakenWebSocketClient : IExchangeWebSocketClient, IDisposable
             using var doc = JsonDocument.Parse(message);
             var root = doc.RootElement;
 
-            // Kraken v2 format: {"channel":"ticker","type":"update","data":[...]}
+            // Kraken v2 format: {"channel":"ticker","type":"snapshot"|"update","data":[...]}
             if (root.TryGetProperty("channel", out var channel) && 
                 channel.GetString() == "ticker" &&
                 root.TryGetProperty("type", out var type) &&
-                type.GetString() == "update" &&
+                (type.GetString() == "update" || type.GetString() == "snapshot") &&
                 root.TryGetProperty("data", out var data) &&
                 data.ValueKind == JsonValueKind.Array)
             {
@@ -173,8 +203,8 @@ public class KrakenWebSocketClient : IExchangeWebSocketClient, IDisposable
                         return null;
                     }
 
-                    // Convert symbol back to trading pair format
-                    var tradingPair = symbol == "BTC/EUR" ? "BTC/EUR" : symbol!;
+                    // Kraken v2 uses BTC (not XBT), so no conversion needed
+                    var tradingPair = symbol!;
 
                     return new PriceUpdateDto
                     {
@@ -225,11 +255,35 @@ public class KrakenWebSocketClient : IExchangeWebSocketClient, IDisposable
                 }
 
                 var message = Encoding.UTF8.GetString(buffer, 0, result.Count);
+                
+                // Log all messages from Kraken for debugging
+                if (message.Contains("ticker"))
+                {
+                    _logger.LogInformation("🔵 Kraken ticker message: {Message}", message);
+                }
+                else if (message.Contains("subscribe"))
+                {
+                    _logger.LogInformation("🔵 Kraken subscription response: {Message}", message);
+                }
+                else if (message.Contains("heartbeat"))
+                {
+                    _logger.LogDebug("💓 Kraken heartbeat");
+                }
+                else
+                {
+                    _logger.LogInformation("🔵 Kraken other message: {Message}", message);
+                }
+                
                 var priceUpdate = ParseMessage(message);
 
                 if (priceUpdate != null)
                 {
+                    _logger.LogInformation("✅ Kraken price parsed successfully, invoking OnPriceUpdate event");
                     OnPriceUpdate?.Invoke(priceUpdate);
+                }
+                else if (!message.Contains("heartbeat") && !message.Contains("status") && !message.Contains("subscribe"))
+                {
+                    _logger.LogWarning("⚠️ Kraken message could not be parsed: {Message}", message);
                 }
             }
         }

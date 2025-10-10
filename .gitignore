@@ -6,6 +6,9 @@ project.lock.json
 *.pyc
 nupkg/
 
+# Playwright screenshots (generated during UI tests)
+**/screenshots/
+
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/

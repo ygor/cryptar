@@ -20,17 +20,20 @@ public class PriceAggregationService
 
     public async Task UpdatePriceAsync(PriceUpdateDto priceUpdate)
     {
+        _logger.LogInformation("📥 Received price update from {Exchange}: {TradingPair} Bid={Bid} Ask={Ask}",
+            priceUpdate.Exchange, priceUpdate.TradingPair, priceUpdate.BidPrice, priceUpdate.AskPrice);
+
         // Validate price update
         if (!priceUpdate.IsValid())
         {
-            _logger.LogWarning("Invalid price update received from {Exchange}", priceUpdate.Exchange);
+            _logger.LogWarning("❌ Invalid price update received from {Exchange}", priceUpdate.Exchange);
             return;
         }
 
         // Check for staleness
         if (priceUpdate.IsStale(DateTimeOffset.UtcNow))
         {
-            _logger.LogWarning("Stale price update rejected from {Exchange} (age: {Age}s)",
+            _logger.LogWarning("⏱️ Stale price update rejected from {Exchange} (age: {Age}s)",
                 priceUpdate.Exchange,
                 (DateTimeOffset.UtcNow - priceUpdate.Timestamp).TotalSeconds);
             return;
@@ -46,18 +49,18 @@ public class PriceAggregationService
         if (priceUpdate.Exchange == "Kraken")
         {
             feed.KrakenPrice = priceUpdate;
+            _logger.LogInformation("✅ Kraken price updated for {TradingPair}", priceUpdate.TradingPair);
         }
         else if (priceUpdate.Exchange == "Coinbase")
         {
             feed.CoinbasePrice = priceUpdate;
+            _logger.LogInformation("✅ Coinbase price updated for {TradingPair}", priceUpdate.TradingPair);
         }
 
         feed.LastUpdate = DateTimeOffset.UtcNow;
 
-        _logger.LogDebug("Price updated: {Exchange} {TradingPair} Bid={Bid} Ask={Ask}",
-            priceUpdate.Exchange, priceUpdate.TradingPair, priceUpdate.BidPrice, priceUpdate.AskPrice);
-
         // Emit event
+        _logger.LogDebug("📢 Emitting PriceFeedUpdated event for {TradingPair}", priceUpdate.TradingPair);
         OnPriceFeedUpdated?.Invoke(feed);
 
         await Task.CompletedTask;

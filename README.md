@@ -16,17 +16,31 @@ Cryptar is a **real-time arbitrage opportunity detection system** that monitors 
 ```
 This will:
 - Build the solution
-- Start the backend (ASP.NET Core) at http://localhost:5000
-- Start the frontend (Blazor WASM) at http://localhost:5001
+- Start the backend (ASP.NET Core) at http://localhost:5100
+- Start the frontend (Blazor WASM) at http://localhost:5101
 - Press `Ctrl+C` to stop all services
 
-### Run All Tests
+### Stop the Application
 ```bash
+# If Ctrl+C doesn't work or you have orphaned processes:
+./stop.sh
+```
+This will forcefully kill all Cryptar processes.
+
+**Note**: Using ports 5100/5101 instead of 5000/5001 to avoid conflicts with macOS Control Center.
+
+### Run Tests
+```bash
+# Unit, contract, and integration tests (mocked)
 ./test.sh              # Run all tests
 ./test.sh -v           # Verbose output
 ./test.sh -f 'Category=Contract'  # Run specific test category
-./test.sh --help       # See all options
+
+# UI tests (optional - skipped by default due to Playwright/macOS issues)
+# Manual UI testing recommended: ./start.sh and open http://localhost:5101
 ```
+
+**Note**: UI tests require Playwright/Chromium setup on macOS which can be complex. We recommend manual testing instead.
 
 ## Key Features
 
@@ -36,7 +50,7 @@ This will:
 - **Fail-Safe Architecture**: Automatic reconnection, staleness detection, graceful degradation
 - **Real-Time UI**: Blazor WebAssembly with SignalR for instant updates
 - **Dark Theme**: Modern developer-friendly UI (#1e1e2e background)
-- **Comprehensive Testing**: 129/133 tests passing (97% pass rate)
+- **Comprehensive Testing**: 166 automated tests (161 backend + 5 frontend); 6 UI tests available but skipped by default
 
 ## Architecture Principles
 
@@ -87,37 +101,43 @@ This project follows a strict constitutional framework defined in `.specify/memo
 **Terminal 1 - Backend:**
 ```bash
 cd src/Cryptar.Backend
-dotnet run
-# → Backend listening on http://localhost:5000
+dotnet run --urls "http://localhost:5100"
+# → Backend listening on http://localhost:5100
 ```
 
 **Terminal 2 - Frontend:**
 ```bash
 cd src/Cryptar.Frontend
-dotnet run
-# → Frontend listening on http://localhost:5001
+dotnet run --urls "http://localhost:5101"
+# → Frontend listening on http://localhost:5101
 ```
 
 **Browser:**
 ```
-open http://localhost:5001
+open http://localhost:5101
 ```
 
 ### Health Check
 
 ```bash
-curl http://localhost:5000/health
+curl http://localhost:5100/health
 # → {"status":"Healthy"}
 ```
 
 ### Running Tests
 
 ```bash
-# All tests
+# All unit/integration tests (mocked)
 dotnet test
+
+# UI tests (auto-starts app if needed)
+./test-ui.sh
 
 # Backend tests only
 dotnet test tests/Cryptar.Backend.Tests/
+
+# Frontend tests only (unit tests only, UI tests use ./test-ui.sh)
+dotnet test tests/Cryptar.Frontend.Tests/ --filter "Category!=UI"
 
 # Watch mode
 dotnet watch test
@@ -129,6 +149,25 @@ dotnet watch test
 cd benchmarks/Cryptar.Benchmarks
 dotnet run -c Release
 ```
+
+### UI Testing
+
+**Manual testing is recommended** for the Blazor frontend:
+
+```bash
+./start.sh              # Start backend + frontend
+# Open http://localhost:5101 in your browser
+```
+
+**Automated UI tests** (6 Playwright tests) are available but **skipped by default** due to Playwright/Chromium setup complexity on macOS. The tests include:
+- Smoke Test, Price Display, Opportunity Cards, Connection Status, History, Dark Theme
+
+To enable them, remove the `Skip` attributes in `tests/Cryptar.Frontend.Tests/Integration/UITests.cs`.
+
+**Why manual testing?**
+- Playwright requires Chromium with specific macOS permissions
+- Frontend is visual - manual testing is faster and more reliable
+- Backend tests (166 tests) cover the critical business logic
 
 ## Development Workflow
 
@@ -163,11 +202,13 @@ cryptar/
 │   └── Cryptar.Shared/           # Shared DTOs and models
 │       └── DTOs/                 # Data Transfer Objects
 ├── tests/
-│   ├── Cryptar.Backend.Tests/    # Backend tests (97% pass rate)
+│   ├── Cryptar.Backend.Tests/    # Backend tests (161 tests passing)
 │   │   ├── Unit/                 # Unit tests (models, services)
-│   │   ├── Integration/          # Integration tests (WebSockets, SignalR)
-│   │   └── Contract/             # Contract tests (DTOs, APIs)
-│   └── Cryptar.Frontend.Tests/   # Frontend tests (deferred)
+│   │   ├── Integration/          # Integration tests (WebSockets with mocks)
+│   │   └── Contract/             # Contract tests (DTOs, message formats)
+│   └── Cryptar.Frontend.Tests/   # Frontend tests (11 tests: 5 unit + 6 UI)
+│       ├── Unit/                 # DTO validation tests
+│       └── Integration/          # Playwright end-to-end UI tests
 ├── benchmarks/
 │   └── Cryptar.Benchmarks/       # BenchmarkDotNet performance tests
 ├── specs/
@@ -178,9 +219,10 @@ cryptar/
 │       ├── architecture.md       # Architecture documentation
 │       ├── data-model.md         # Entity definitions
 │       ├── research.md           # Exchange API research
-│       └── contracts/            # API contracts
+│       └── contracts/            # API contracts (single source of truth)
 │           ├── signalr-hub.md   # SignalR hub contract
-│           └── exchange-websocket-formats.md  # Exchange message formats
+│           ├── exchange-websocket-formats.md  # Exchange API specs with canonical examples
+│           └── CONTRACT_TESTING_APPROACH.md   # Contract-first testing methodology
 └── .specify/                     # Specify framework
     ├── memory/
     │   └── constitution.md       # 7 core principles

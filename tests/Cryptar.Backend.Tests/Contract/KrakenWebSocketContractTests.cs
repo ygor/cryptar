@@ -1,6 +1,7 @@
 namespace Cryptar.Backend.Tests.Contract;
 
 using Cryptar.Backend.Exchanges;
+using Cryptar.Backend.Tests.Helpers;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -13,7 +14,7 @@ using Xunit;
 /// Contract Requirements Tested:
 /// 1. Message Structure: channel, type, data array
 /// 2. Field Types: bid/ask as JSON numbers (not strings)
-/// 3. Trading Pair Format: Slash separator in updates (BTC/EUR)
+/// 3. Trading Pair Format: Slash separator in updates (BTC/EUR from Kraken v2)
 /// 4. Validation Rules: ask >= bid, positive prices
 /// 5. Negative Cases: Invalid/missing fields rejected
 /// </summary>
@@ -26,6 +27,68 @@ public class KrakenWebSocketContractTests
         _client = new KrakenWebSocketClient(NullLogger<KrakenWebSocketClient>.Instance);
     }
 
+    #region Meta-Test: Validate Contract Specification Examples
+
+    /// <summary>
+    /// META-TEST: Validates that the canonical example from the contract specification
+    /// parses correctly. This ensures the spec itself is accurate.
+    /// 
+    /// Reference: specs/001-show-realtime-arbitrage/contracts/examples/kraken/valid-ticker-minimal.json
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Contract")]
+    [Trait("Exchange", "Kraken")]
+    [Trait("Type", "MetaTest")]
+    public void MetaTest_ContractExampleFile_ValidTickerMinimal_MustParseSuccessfully()
+    {
+        // Load the EXACT example from the contract specification file
+        // If this test fails, the spec file itself is wrong
+        var canonicalExample = ContractExamples.LoadKraken("valid-ticker-minimal.json");
+
+        var result = _client.ParseMessage(canonicalExample);
+
+        result.Should().NotBeNull("canonical example from spec file must parse successfully");
+        result!.Exchange.Should().Be("Kraken");
+        result.TradingPair.Should().Be("BTC/EUR", "Kraken v2 uses BTC/EUR");
+        result.BidPrice.Should().Be(50000.00m);
+        result.AskPrice.Should().Be(50005.00m);
+    }
+
+    /// <summary>
+    /// COMPREHENSIVE CONTRACT TEST: Validates all contract examples at once.
+    /// This test ensures that every example in the spec directory matches expected behavior.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Contract")]
+    [Trait("Exchange", "Kraken")]
+    [Trait("Type", "Comprehensive")]
+    [InlineData("valid-ticker-minimal.json", true)]
+    [InlineData("valid-ticker-snapshot.json", true)]
+    [InlineData("invalid-missing-channel.json", false)]
+    [InlineData("invalid-wrong-channel.json", false)]
+    [InlineData("invalid-bid-zero.json", false)]
+    [InlineData("invalid-ask-less-than-bid.json", false)]
+    public void Contract_AllKrakenExamples_MustMatchExpectedBehavior(string filename, bool shouldParse)
+    {
+        // Load JSON from contract example file
+        var json = ContractExamples.LoadKraken(filename);
+        
+        // Parse the message
+        var result = _client.ParseMessage(json);
+        
+        // Verify expected behavior based on filename convention
+        if (shouldParse)
+        {
+            result.Should().NotBeNull($"contract example '{filename}' should parse successfully per spec");
+        }
+        else
+        {
+            result.Should().BeNull($"contract example '{filename}' should be rejected per spec");
+        }
+    }
+
+    #endregion
+
     #region Contract Requirement 1: Message Structure
 
     [Fact]
@@ -34,6 +97,7 @@ public class KrakenWebSocketContractTests
     public void Contract_KrakenTickerMessage_MustHaveChannelField()
     {
         // Contract: Ticker messages MUST have "channel": "ticker"
+        // Reference: exchange-websocket-formats.md - "Canonical Test Examples - Invalid: Missing Channel"
         var messageWithoutChannel = @"{
             ""type"": ""update"",
             ""data"": [{""symbol"": ""BTC/EUR"", ""bid"": 50000.00, ""ask"": 50005.00}]
@@ -41,7 +105,7 @@ public class KrakenWebSocketContractTests
 
         var result = _client.ParseMessage(messageWithoutChannel);
 
-        result.Should().BeNull("messages without 'channel' field must be rejected");
+        result.Should().BeNull("messages without 'channel' field must be rejected per contract");
     }
 
     [Fact]
@@ -50,6 +114,7 @@ public class KrakenWebSocketContractTests
     public void Contract_KrakenTickerMessage_ChannelMustEqualTicker()
     {
         // Contract: channel field MUST equal "ticker"
+        // Reference: exchange-websocket-formats.md - "Canonical Test Examples - Invalid: Wrong Channel"
         var messageWithWrongChannel = @"{
             ""channel"": ""heartbeat"",
             ""type"": ""update"",
@@ -58,7 +123,7 @@ public class KrakenWebSocketContractTests
 
         var result = _client.ParseMessage(messageWithWrongChannel);
 
-        result.Should().BeNull("messages with channel != 'ticker' must be rejected");
+        result.Should().BeNull("messages with channel != 'ticker' must be rejected per contract");
     }
 
     [Fact]
@@ -66,7 +131,7 @@ public class KrakenWebSocketContractTests
     [Trait("Exchange", "Kraken")]
     public void Contract_KrakenTickerMessage_MustHaveTypeField()
     {
-        // Contract: Ticker messages MUST have "type": "update"
+        // Contract: Ticker messages MUST have "type": "snapshot" or "update"
         var messageWithoutType = @"{
             ""channel"": ""ticker"",
             ""data"": [{""symbol"": ""BTC/EUR"", ""bid"": 50000.00, ""ask"": 50005.00}]
@@ -80,18 +145,18 @@ public class KrakenWebSocketContractTests
     [Fact]
     [Trait("Category", "Contract")]
     [Trait("Exchange", "Kraken")]
-    public void Contract_KrakenTickerMessage_TypeMustEqualUpdate()
+    public void Contract_KrakenTickerMessage_TypeMustBeUpdateOrSnapshot()
     {
-        // Contract: type field MUST equal "update"
+        // Contract: type field MUST equal "update" or "snapshot"
         var messageWithWrongType = @"{
             ""channel"": ""ticker"",
-            ""type"": ""snapshot"",
+            ""type"": ""heartbeat"",
             ""data"": [{""symbol"": ""BTC/EUR"", ""bid"": 50000.00, ""ask"": 50005.00}]
         }";
 
         var result = _client.ParseMessage(messageWithWrongType);
 
-        result.Should().BeNull("messages with type != 'update' must be rejected");
+        result.Should().BeNull("messages with type != 'update' or 'snapshot' must be rejected");
     }
 
     [Fact]
@@ -139,7 +204,7 @@ public class KrakenWebSocketContractTests
     [Trait("Exchange", "Kraken")]
     public void Contract_KrakenSymbol_MustHaveSlashSeparator()
     {
-        // Contract: Symbol in ticker updates uses slash separator (BTC/EUR)
+        // Contract: Symbol in ticker updates uses slash separator (BTC/EUR from Kraken v2)
         var validMessage = @"{
             ""channel"": ""ticker"",
             ""type"": ""update"",

@@ -49,7 +49,7 @@ try
     {
         options.AddPolicy("BlazorPolicy", policy =>
         {
-            policy.WithOrigins("http://localhost:5001", "https://localhost:5001")
+            policy.WithOrigins("http://localhost:5101", "https://localhost:5101")
                   .AllowAnyHeader()
                   .AllowAnyMethod()
                   .AllowCredentials();

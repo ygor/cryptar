@@ -62,10 +62,11 @@ public class CoinbaseWebSocketClient : IExchangeWebSocketClient, IDisposable
     {
         await _reconnectionPolicy.ExecuteAsync(async () =>
         {
-            _logger.LogInformation("Connecting to Coinbase WebSocket at {Url}...", WebSocketUrl);
+            _logger.LogInformation("🟢 Coinbase: Starting connection to {Url}...", WebSocketUrl);
 
             _webSocket = new ClientWebSocket();
             await _webSocket.ConnectAsync(new Uri(WebSocketUrl), cancellationToken);
+            _logger.LogInformation("🟢 Coinbase: WebSocket connection established");
 
             _isConnected = true;
             _reconnectAttempts = 0;
@@ -73,11 +74,12 @@ public class CoinbaseWebSocketClient : IExchangeWebSocketClient, IDisposable
             var status = ExchangeConnectionStatusDto.CreateConnected(Exchange);
             OnConnectionStatusChanged?.Invoke(status);
 
-            _logger.LogInformation("Connected to Coinbase WebSocket");
+            _logger.LogInformation("🟢 Coinbase: Connection complete, marked as connected");
 
             // Start receiving messages
             _receiveCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _ = ReceiveMessagesAsync(_receiveCts.Token);
+            _logger.LogInformation("🟢 Coinbase: Message receiving task started");
         });
     }
 
@@ -103,12 +105,15 @@ public class CoinbaseWebSocketClient : IExchangeWebSocketClient, IDisposable
 
     public async Task SubscribeAsync(string tradingPair, CancellationToken cancellationToken)
     {
+        _logger.LogInformation("🟢 Coinbase: SubscribeAsync called for {TradingPair}", tradingPair);
+        
         if (!_isConnected || _webSocket == null)
         {
+            _logger.LogError("🟢 Coinbase: Cannot subscribe - not connected");
             throw new InvalidOperationException("Cannot subscribe when not connected");
         }
 
-        _logger.LogInformation("Subscribing to {TradingPair} on Coinbase", tradingPair);
+        _logger.LogInformation("🟢 Coinbase: Connection check passed, preparing subscription");
 
         // Coinbase subscription message format
         var subscribeMessage = new
@@ -119,11 +124,13 @@ public class CoinbaseWebSocketClient : IExchangeWebSocketClient, IDisposable
         };
 
         var json = JsonSerializer.Serialize(subscribeMessage);
+        _logger.LogInformation("🟢 Coinbase: Sending subscription message: {Message}", json);
         var bytes = Encoding.UTF8.GetBytes(json);
         await _webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cancellationToken);
+        _logger.LogInformation("🟢 Coinbase: Subscription message sent successfully");
 
         _subscriptions[tradingPair] = true;
-        _logger.LogInformation("Subscribed to {TradingPair} on Coinbase", tradingPair);
+        _logger.LogInformation("🟢 Coinbase: Subscribed to {TradingPair}", tradingPair);
     }
 
     public bool IsSubscribed(string tradingPair)

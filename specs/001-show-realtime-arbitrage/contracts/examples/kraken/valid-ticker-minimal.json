@@ -1,0 +1,13 @@
+{
+  "channel": "ticker",
+  "type": "update",
+  "data": [
+    {
+      "symbol": "BTC/EUR",
+      "bid": 50000.00,
+      "ask": 50005.00
+    }
+  ]
+}
+
+

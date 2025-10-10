@@ -50,21 +50,35 @@ public class OpportunityBroadcastService : BackgroundService
             // Wire up price feed updates to opportunity detection AND price broadcasts
             _priceAggregation.OnPriceFeedUpdated += async (feed) =>
             {
+                _logger.LogDebug("📢 PriceFeedUpdated event received for {TradingPair}", feed.TradingPair);
+                
                 // Broadcast price updates (with throttling)
                 if (feed.KrakenPrice != null && _throttleService.TryAcquire("PriceUpdate"))
                 {
+                    _logger.LogInformation("📤 Broadcasting Kraken price via SignalR: {TradingPair} Bid={Bid} Ask={Ask}",
+                        feed.KrakenPrice.TradingPair, feed.KrakenPrice.BidPrice, feed.KrakenPrice.AskPrice);
                     await _hubContext.Clients.All.SendAsync(
                         "ReceivePriceUpdate",
                         feed.KrakenPrice,
                         stoppingToken);
                 }
+                else if (feed.KrakenPrice != null)
+                {
+                    _logger.LogDebug("⏭️ Kraken price update throttled");
+                }
 
                 if (feed.CoinbasePrice != null && _throttleService.TryAcquire("PriceUpdate"))
                 {
+                    _logger.LogInformation("📤 Broadcasting Coinbase price via SignalR: {TradingPair} Bid={Bid} Ask={Ask}",
+                        feed.CoinbasePrice.TradingPair, feed.CoinbasePrice.BidPrice, feed.CoinbasePrice.AskPrice);
                     await _hubContext.Clients.All.SendAsync(
                         "ReceivePriceUpdate",
                         feed.CoinbasePrice,
                         stoppingToken);
+                }
+                else if (feed.CoinbasePrice != null)
+                {
+                    _logger.LogDebug("⏭️ Coinbase price update throttled");
                 }
 
                 // Detect opportunities (no throttling - always broadcast)
