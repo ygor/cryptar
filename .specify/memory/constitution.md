@@ -19,7 +19,7 @@ Templates Requiring Updates:
   ⚠️  spec-template.md - Consider adding contract examples guidance
   ✅ tasks-template.md - Existing test categories cover contract tests
 Follow-up TODOs: 
-  - Implementation details documented in specs/*/contracts/CONTRACT_TESTING_APPROACH.md
+  - Implementation details documented in contracts/CONTRACT_TESTING_APPROACH.md
   - Specific methodology (JSON files, meta-tests) remains in technical documentation
 
 Previous Version: 1.0.0 (Initial Constitution)

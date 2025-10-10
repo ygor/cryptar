@@ -1,0 +1,205 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-surface-border;
+  }
+
+  body {
+    @apply bg-surface-base text-dark-200 font-sans antialiased;
+  }
+
+  /* High-contrast typography for better readability */
+  h1, h2, h3, h4, h5, h6 {
+    @apply text-dark-50 font-semibold;
+  }
+
+  /* Scrollbar styling for dark theme */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-surface-base;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-border rounded;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-surface-overlay;
+  }
+}
+
+@layer components {
+  /* Professional card component */
+  .card {
+    @apply bg-surface-raised border border-surface-border rounded-lg;
+    @apply transition-all duration-200 ease-in-out;
+  }
+
+  .card:hover {
+    @apply border-accent-600/30 shadow-glow-sm;
+  }
+
+  /* Dense data table styling */
+  .data-table {
+    @apply w-full;
+  }
+
+  .data-row {
+    @apply flex items-center justify-between py-2 px-4;
+    @apply border-b border-surface-border last:border-b-0;
+    @apply transition-colors duration-150;
+  }
+
+  .data-row:hover {
+    @apply bg-surface-overlay;
+  }
+
+  .data-label {
+    @apply text-xs text-dark-400 font-medium uppercase tracking-wider;
+  }
+
+  .data-value {
+    @apply text-sm text-dark-100 font-mono;
+  }
+
+  /* Status indicators */
+  .status-dot {
+    @apply w-2 h-2 rounded-full;
+    @apply transition-all duration-200;
+  }
+
+  .status-dot.connected {
+    @apply bg-profit shadow-[0_0_8px_rgba(16,185,129,0.6)];
+    animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .status-dot.disconnected {
+    @apply bg-dark-600;
+  }
+
+  /* Price display with high contrast */
+  .price {
+    @apply text-2xl font-mono font-semibold tabular-nums;
+  }
+
+  .price.positive {
+    @apply text-profit;
+  }
+
+  .price.negative {
+    @apply text-loss;
+  }
+
+  /* Buttons with professional styling */
+  .btn {
+    @apply px-4 py-2 rounded;
+    @apply font-medium text-sm;
+    @apply transition-all duration-150;
+    @apply focus:outline-none focus:ring-2 focus:ring-accent-500 focus:ring-offset-2 focus:ring-offset-surface-base;
+  }
+
+  .btn-primary {
+    @apply bg-accent-600 text-white;
+    @apply hover:bg-accent-700 active:bg-accent-800;
+  }
+
+  .btn-secondary {
+    @apply bg-surface-overlay text-dark-100 border border-surface-border;
+    @apply hover:bg-surface-raised hover:border-accent-600/50;
+  }
+
+  /* Badge styling */
+  .badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium;
+  }
+
+  .badge-success {
+    @apply bg-profit/20 text-profit border border-profit/30;
+  }
+
+  .badge-danger {
+    @apply bg-loss/20 text-loss border border-loss/30;
+  }
+
+  .badge-info {
+    @apply bg-accent-500/20 text-accent-400 border border-accent-500/30;
+  }
+
+  /* Header styling */
+  .header {
+    @apply border-b border-surface-border bg-surface-raised/80 backdrop-blur-sm;
+  }
+
+  /* Panel header */
+  .panel-header {
+    @apply px-6 py-4 border-b border-surface-border;
+    @apply flex items-center justify-between;
+  }
+
+  .panel-title {
+    @apply text-sm font-semibold text-dark-50 uppercase tracking-wide;
+  }
+
+  /* Metric display */
+  .metric {
+    @apply flex flex-col space-y-1;
+  }
+
+  .metric-label {
+    @apply text-xs text-dark-400 uppercase tracking-wider font-medium;
+  }
+
+  .metric-value {
+    @apply text-lg font-mono font-semibold text-dark-50 tabular-nums;
+  }
+
+  /* Grid layout */
+  .grid-trading {
+    @apply grid gap-4 md:gap-6;
+    @apply grid-cols-1 md:grid-cols-2 lg:grid-cols-3;
+  }
+
+  /* Loading skeleton */
+  .skeleton {
+    @apply bg-surface-overlay animate-pulse rounded;
+  }
+
+  /* Hover effects for interactive elements */
+  .hover-lift {
+    @apply transition-transform duration-200;
+  }
+
+  .hover-lift:hover {
+    @apply -translate-y-0.5;
+  }
+
+  /* Focus visible for accessibility */
+  .focus-ring {
+    @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base;
+  }
+}
+
+@layer utilities {
+  /* Custom utilities */
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: theme('colors.surface.border') theme('colors.surface.base');
+  }
+
+  /* Tabular numbers for consistent number width */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+

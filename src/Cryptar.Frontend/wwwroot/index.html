@@ -1,30 +1,45 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cryptar.Frontend</title>
+    <title>Cryptar - Real-Time Crypto Arbitrage Monitor</title>
+    <meta name="description" content="Professional real-time cryptocurrency arbitrage monitoring system for Kraken and Coinbase" />
     <base href="/" />
-    <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link href="Cryptar.Frontend.styles.css" rel="stylesheet" />
 </head>
 
-<body>
+<body class="antialiased">
     <div id="app">
-        <svg class="loading-progress">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+        <!-- Professional loading indicator -->
+        <div class="flex items-center justify-center min-h-screen bg-surface-base">
+            <div class="text-center space-y-4">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-surface-raised border border-accent-600/30">
+                    <svg class="w-8 h-8 text-accent-500 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                </div>
+                <div class="space-y-2">
+                    <div class="text-xl font-bold bg-gradient-to-r from-accent-400 to-accent-600 bg-clip-text text-transparent">
+                        Cryptar
+                    </div>
+                    <div class="text-sm text-dark-400">
+                        Loading trading terminal...
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
-    <div id="blazor-error-ui">
-        An unhandled error has occurred.
-        <a href="" class="reload">Reload</a>
-        <a class="dismiss">🗙</a>
+    <div id="blazor-error-ui" class="hidden fixed bottom-0 w-full bg-loss text-white px-6 py-3 items-center justify-between shadow-lg z-50">
+        <span class="text-sm">An unhandled error has occurred.</span>
+        <div class="flex items-center space-x-4">
+            <a href="" class="text-white underline hover:no-underline text-sm">Reload</a>
+            <a class="dismiss cursor-pointer text-white hover:text-dark-200 text-xl">×</a>
+        </div>
     </div>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>

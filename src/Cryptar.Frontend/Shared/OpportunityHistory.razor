@@ -1,0 +1,187 @@
+@using Cryptar.Shared.DTOs
+
+@if (Opportunities == null || !Opportunities.Any())
+{
+    <div class="p-12 text-center">
+        <svg class="w-12 h-12 text-dark-600 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+        <p class="text-dark-500 text-sm">No opportunities detected yet</p>
+    </div>
+}
+else
+{
+    <!-- Professional Data Table -->
+    <div class="overflow-x-auto scrollbar-thin">
+        <table class="w-full">
+            <thead class="bg-surface-overlay/50 border-b border-surface-border">
+                <tr>
+                    <th class="px-6 py-3 text-left">
+                        <span class="data-label">Time</span>
+                    </th>
+                    <th class="px-6 py-3 text-left">
+                        <span class="data-label">Direction</span>
+                    </th>
+                    <th class="px-6 py-3 text-right">
+                        <span class="data-label">Buy Price</span>
+                    </th>
+                    <th class="px-6 py-3 text-right">
+                        <span class="data-label">Sell Price</span>
+                    </th>
+                    <th class="px-6 py-3 text-right">
+                        <span class="data-label">Gross %</span>
+                    </th>
+                    <th class="px-6 py-3 text-right">
+                        <span class="data-label">Net %</span>
+                    </th>
+                    <th class="px-6 py-3 text-right">
+                        <span class="data-label">Profit/BTC</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-surface-border">
+                @foreach (var (opportunity, index) in Opportunities.Select((o, i) => (o, i)))
+                {
+                    <tr class="@GetRowClass(index) transition-colors duration-150 hover:bg-surface-overlay group">
+                        
+                        <!-- Timestamp -->
+                        <td class="px-6 py-3">
+                            <span class="text-xs text-dark-400 font-mono tabular">
+                                @opportunity.DetectedAt.ToString("HH:mm:ss")
+                            </span>
+                        </td>
+
+                        <!-- Direction -->
+                        <td class="px-6 py-3">
+                            <div class="flex items-center space-x-2">
+                                <span class="badge @(opportunity.BuyFrom == "Kraken" ? "badge-info" : "badge-success") whitespace-nowrap">
+                                    @GetShortExchange(opportunity.BuyFrom) → @GetShortExchange(opportunity.SellTo)
+                                </span>
+                            </div>
+                        </td>
+
+                        <!-- Buy Price -->
+                        <td class="px-6 py-3 text-right">
+                            <span class="data-value text-profit">
+                                €@opportunity.BuyPrice.ToString("N2")
+                            </span>
+                        </td>
+
+                        <!-- Sell Price -->
+                        <td class="px-6 py-3 text-right">
+                            <span class="data-value text-loss">
+                                €@opportunity.SellPrice.ToString("N2")
+                            </span>
+                        </td>
+
+                        <!-- Gross Spread -->
+                        <td class="px-6 py-3 text-right">
+                            <span class="data-value @GetProfitClass(opportunity.GrossProfitPercent)">
+                                @opportunity.GrossProfitPercent.ToString("F2")%
+                            </span>
+                        </td>
+
+                        <!-- Net Profit -->
+                        <td class="px-6 py-3 text-right">
+                            <span class="data-value @GetProfitClass(opportunity.NetProfitPercent) font-semibold">
+                                @opportunity.NetProfitPercent.ToString("F2")%
+                            </span>
+                        </td>
+
+                        <!-- Profit Per BTC -->
+                        <td class="px-6 py-3 text-right">
+                            <span class="data-value text-profit font-medium">
+                                €@opportunity.ProfitPerBtc.ToString("N2")
+                            </span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Summary Stats -->
+    @if (Opportunities.Any())
+    {
+        <div class="px-6 py-4 bg-surface-overlay/30 border-t border-surface-border">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                
+                <div class="flex flex-col">
+                    <span class="text-xs text-dark-500 mb-1">Total Opportunities</span>
+                    <span class="text-lg font-mono font-semibold text-dark-100 tabular">
+                        @Opportunities.Count
+                    </span>
+                </div>
+
+                <div class="flex flex-col">
+                    <span class="text-xs text-dark-500 mb-1">Avg Net Profit</span>
+                    <span class="text-lg font-mono font-semibold @GetProfitClass(GetAverageNetProfit()) tabular">
+                        @GetAverageNetProfit().ToString("F2")%
+                    </span>
+                </div>
+
+                <div class="flex flex-col">
+                    <span class="text-xs text-dark-500 mb-1">Best Net Profit</span>
+                    <span class="text-lg font-mono font-semibold text-profit tabular">
+                        @GetBestNetProfit().ToString("F2")%
+                    </span>
+                </div>
+
+                <div class="flex flex-col">
+                    <span class="text-xs text-dark-500 mb-1">Total Potential</span>
+                    <span class="text-lg font-mono font-semibold text-profit tabular">
+                        €@GetTotalPotentialProfit().ToString("N2")
+                    </span>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter]
+    public List<ArbitrageOpportunityDto> Opportunities { get; set; } = new();
+
+    private string GetRowClass(int index)
+    {
+        return index == 0 
+            ? "bg-accent-500/5"  // Highlight most recent
+            : "";
+    }
+
+    private string GetProfitClass(decimal value)
+    {
+        if (value > 0.5m) return "text-profit";
+        if (value > 0) return "text-profit/70";
+        if (value < 0) return "text-loss";
+        return "text-dark-400";
+    }
+
+    private string GetShortExchange(string exchange)
+    {
+        return exchange switch
+        {
+            "Kraken" => "KRK",
+            "Coinbase" => "CBP",
+            _ => exchange.Substring(0, Math.Min(3, exchange.Length)).ToUpper()
+        };
+    }
+
+    private decimal GetAverageNetProfit()
+    {
+        if (!Opportunities.Any()) return 0;
+        return Opportunities.Average(o => o.NetProfitPercent);
+    }
+
+    private decimal GetBestNetProfit()
+    {
+        if (!Opportunities.Any()) return 0;
+        return Opportunities.Max(o => o.NetProfitPercent);
+    }
+
+    private decimal GetTotalPotentialProfit()
+    {
+        return Opportunities.Sum(o => o.ProfitPerBtc);
+    }
+}
+

@@ -29,17 +29,19 @@
 
 Build a real-time crypto arbitrage opportunity monitor that streams BTC/EUR prices from Kraken and Coinbase exchanges via public WebSocket feeds. The system detects arbitrage opportunities (≥0.3% spread) and displays them in a low-latency Blazor WebAssembly UI with sub-100ms end-to-end latency. 
 
-**Technical Approach**: ASP.NET Core backend maintains WebSocket connections to both exchanges, aggregates price data, calculates spreads, and pushes opportunities to Blazor WASM frontend via SignalR. Blazor provides native C# performance with minimal JavaScript interop for optimal real-time rendering.
+**Technical Approach**: ASP.NET Core backend maintains WebSocket connections to both exchanges, aggregates price data, calculates spreads, and pushes opportunities to Blazor WASM frontend via SignalR. Blazor provides native C# performance with minimal JavaScript interop for optimal real-time rendering. Frontend uses Tailwind CSS for a professional Coinbase Pro-inspired trading terminal UI with high-contrast typography, blue accents, and smooth transitions.
 
 ## Technical Context
 
 **Language/Version**: C# 12 / .NET 8.0  
 **Primary Dependencies**: 
-- Blazor WebAssembly (UI)
+- Blazor WebAssembly (Frontend framework)
+- Tailwind CSS 3.4+ (Professional UI design system)
 - ASP.NET Core 8.0 (Backend)
 - SignalR (Real-time push to frontend)
 - System.Net.WebSockets (Exchange WebSocket clients)
 - Serilog (Structured logging)
+- Polly (Reconnection/resilience)
 - xUnit + Moq (Testing)
 
 **Storage**: In-memory only (no persistence) - circular buffer for last 10 opportunities  
@@ -156,20 +158,21 @@ src/
 ├── Cryptar.Frontend/                   # Blazor WebAssembly frontend
 │   ├── Program.cs                      # Blazor app entry point
 │   ├── Pages/
-│   │   └── Index.razor                 # Main arbitrage display page
-│   ├── Components/
-│   │   ├── OpportunityCard.razor       # Individual opportunity display
-│   │   ├── PriceDisplay.razor          # Real-time price ticker
-│   │   ├── ConnectionStatus.razor      # Exchange connection indicators
-│   │   └── OpportunityHistory.razor    # Last 10 opportunities list
+│   │   └── Index.razor                 # Professional trading terminal dashboard
+│   ├── Shared/
+│   │   ├── OpportunityCard.razor       # Dense data table for opportunities
+│   │   ├── PriceDisplay.razor          # High-contrast price display
+│   │   └── OpportunityHistory.razor    # Professional data table (last 10)
 │   ├── Services/
 │   │   └── ArbitrageHubConnection.cs   # SignalR client connection manager
-│   ├── Models/
-│   │   └── (shared models from backend)
-│   └── wwwroot/
-│       ├── css/
-│       │   └── app.css                 # Dark theme styling (#1e1e2e)
-│       └── index.html                  # Entry HTML
+│   ├── Styles/
+│   │   └── app.css                     # Tailwind CSS source (design tokens)
+│   ├── wwwroot/
+│   │   ├── css/
+│   │   │   └── app.css                 # Compiled Tailwind CSS
+│   │   └── index.html                  # Entry HTML
+│   ├── package.json                    # NPM config (Tailwind CSS 3.4+)
+│   └── tailwind.config.js              # Design system: Coinbase Pro-inspired palette
 │
 └── Cryptar.Shared/                     # Shared contracts
     └── DTOs/
@@ -203,6 +206,15 @@ benchmarks/
 ```
 
 **Structure Decision**: Web application architecture (Option 2 from template). Backend handles WebSocket connections and business logic, frontend provides real-time UI. This structure aligns with Blazor WebAssembly + ASP.NET Core pattern, providing optimal performance with C# on both client and server.
+
+**UI Design System**: Professional trading terminal inspired by Coinbase Pro. Tailwind CSS provides:
+- **Color Palette**: Dark theme with blue accents (#3B82F6), profit green (#10B981), loss red (#EF4444)
+- **Background Levels**: #0A0E1A (base) → #131722 (raised) → #1C2231 (overlay) for depth
+- **Typography**: High-contrast text (#F8FAFC to #020617), tabular numbers for consistent alignment
+- **Spacing**: 8px base system (Tailwind default) for compact, dense layouts
+- **Transitions**: 150-200ms smooth animations for professional feel
+- **Components**: Dense data tables, metric cards, status indicators with subtle pulse animations
+- **Responsive**: Mobile-first approach with breakpoints (md: 768px, lg: 1024px, xl: 1280px)
 
 ## Phase 0: Outline & Research
 

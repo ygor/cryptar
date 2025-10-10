@@ -1,0 +1,150 @@
+@using Cryptar.Shared.DTOs
+
+<div class="@GetCardClass()">
+    
+    <!-- Direction Indicator -->
+    <div class="px-6 py-4 border-b border-surface-border flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+            <div class="flex items-center space-x-2">
+                <span class="text-xs text-dark-400 uppercase tracking-wider font-medium">Direction</span>
+                <span class="badge @(Opportunity.BuyFrom == "Kraken" ? "badge-info" : "badge-success")">
+                    @Opportunity.BuyFrom → @Opportunity.SellTo
+                </span>
+            </div>
+        </div>
+        
+        <!-- Timestamp -->
+        <span class="text-xs text-dark-500 font-mono tabular">
+            @Opportunity.DetectedAt.ToString("HH:mm:ss.fff")
+        </span>
+    </div>
+
+    <!-- Metrics Grid -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-6 p-6">
+        
+        <!-- Gross Spread -->
+        <div class="metric">
+            <span class="metric-label">Gross Spread</span>
+            <span class="metric-value @GetSpreadClass(Opportunity.GrossProfitPercent)">
+                @Opportunity.GrossProfitPercent.ToString("F2")%
+            </span>
+        </div>
+
+        <!-- Net Profit -->
+        <div class="metric">
+            <span class="metric-label">Net Profit</span>
+            <span class="metric-value @GetSpreadClass(Opportunity.NetProfitPercent)">
+                @Opportunity.NetProfitPercent.ToString("F2")%
+            </span>
+        </div>
+
+        <!-- Profit Per BTC -->
+        <div class="metric">
+            <span class="metric-label">Profit / BTC</span>
+            <span class="metric-value text-profit">
+                €@Opportunity.ProfitPerBtc.ToString("N2")
+            </span>
+        </div>
+
+        <!-- Trading Pair -->
+        <div class="metric">
+            <span class="metric-label">Pair</span>
+            <span class="metric-value">
+                @Opportunity.TradingPair
+            </span>
+        </div>
+    </div>
+
+    <!-- Price Details Table -->
+    <div class="data-table border-t border-surface-border">
+        
+        <!-- Buy Price Row -->
+        <div class="data-row">
+            <span class="data-label">Buy from @Opportunity.BuyFrom</span>
+            <span class="data-value text-profit">
+                €@Opportunity.BuyPrice.ToString("N2")
+            </span>
+        </div>
+
+        <!-- Sell Price Row -->
+        <div class="data-row">
+            <span class="data-label">Sell to @Opportunity.SellTo</span>
+            <span class="data-value text-loss">
+                €@Opportunity.SellPrice.ToString("N2")
+            </span>
+        </div>
+
+        <!-- Price Spread Row -->
+        <div class="data-row bg-surface-overlay/50">
+            <span class="data-label">Price Spread</span>
+            <span class="data-value text-accent-400 font-semibold">
+                €@((Opportunity.SellPrice - Opportunity.BuyPrice).ToString("N2"))
+            </span>
+        </div>
+    </div>
+
+    <!-- Fees Breakdown (Collapsible) -->
+    @if (IsHighlighted)
+    {
+        <div class="border-t border-surface-border">
+            <div class="px-6 py-3 bg-surface-overlay/30">
+                <span class="text-xs text-dark-400 uppercase tracking-wider font-medium">Fee Breakdown</span>
+            </div>
+            
+            <div class="data-table">
+                <div class="data-row">
+                    <span class="data-label">@Opportunity.BuyFrom Fee (@Opportunity.BuyFrom == "Kraken" ? "0.26%" : "0.60%")</span>
+                    <span class="data-value text-loss">
+                        -€@Opportunity.BuyFeeAmount.ToString("N2")
+                    </span>
+                </div>
+                
+                <div class="data-row">
+                    <span class="data-label">@Opportunity.SellTo Fee (@Opportunity.SellTo == "Kraken" ? "0.26%" : "0.60%")</span>
+                    <span class="data-value text-loss">
+                        -€@Opportunity.SellFeeAmount.ToString("N2")
+                    </span>
+                </div>
+                
+                <div class="data-row bg-surface-overlay/50">
+                    <span class="data-label font-semibold">Total Fees</span>
+                    <span class="data-value text-loss font-semibold">
+                        -€@Opportunity.TotalFeesAmount.ToString("N2")
+                    </span>
+                </div>
+            </div>
+        </div>
+    }
+
+</div>
+
+@code {
+    [Parameter]
+    public ArbitrageOpportunityDto Opportunity { get; set; } = default!;
+
+    [Parameter]
+    public bool IsHighlighted { get; set; } = false;
+
+    private string GetCardClass()
+    {
+        var baseClass = "bg-surface-raised rounded-lg border overflow-hidden transition-all duration-200";
+        
+        if (IsHighlighted)
+        {
+            return $"{baseClass} border-accent-600/50 shadow-glow";
+        }
+        
+        return $"{baseClass} border-surface-border hover:border-accent-600/30";
+    }
+
+    private string GetSpreadClass(decimal value)
+    {
+        if (value > 0)
+            return "text-profit";
+        else if (value < 0)
+            return "text-loss";
+        else
+            return "text-dark-300";
+    }
+}
+

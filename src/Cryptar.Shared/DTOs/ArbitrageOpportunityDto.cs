@@ -3,13 +3,35 @@ namespace Cryptar.Shared.DTOs;
 public class ArbitrageOpportunityDto
 {
     public Guid Id { get; set; }
+    
+    // Exchange information
     public string BuyExchange { get; set; } = string.Empty;
     public string SellExchange { get; set; } = string.Empty;
+    
+    // Friendly aliases for UI
+    public string BuyFrom => BuyExchange;
+    public string SellTo => SellExchange;
+    
     public string TradingPair { get; set; } = string.Empty;
+    
+    // Prices
     public decimal BuyPrice { get; set; }
     public decimal SellPrice { get; set; }
+    
+    // Profit metrics
     public decimal SpreadPercent { get; set; }
     public decimal EstimatedProfitPercent { get; set; }
+    
+    // Detailed profit metrics for professional UI
+    public decimal GrossProfitPercent => SpreadPercent;
+    public decimal NetProfitPercent => EstimatedProfitPercent;
+    public decimal ProfitPerBtc { get; set; }
+    
+    // Fee breakdown
+    public decimal BuyFeeAmount { get; set; }
+    public decimal SellFeeAmount { get; set; }
+    public decimal TotalFeesAmount => BuyFeeAmount + SellFeeAmount;
+    
     public DateTimeOffset DetectedAt { get; set; }
 
     public static decimal CalculateSpreadPercent(decimal buyPrice, decimal sellPrice)

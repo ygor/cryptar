@@ -1,186 +1,214 @@
 @page "/"
+@using Cryptar.Frontend.Services
+@using Cryptar.Shared.DTOs
 @inject ArbitrageHubConnection HubConnection
-@implements IAsyncDisposable
 
-<PageTitle>Cryptar - Real-Time Arbitrage</PageTitle>
+<PageTitle>Cryptar - Real-Time Arbitrage Monitor</PageTitle>
 
-<div class="main-container">
-    <header class="app-header">
-        <h1>⚡ Cryptar</h1>
-        <p class="subtitle">Real-Time Crypto Arbitrage Monitor</p>
-    </header>
-    
-    <ConnectionStatus 
-        HubConnectionState="@_hubConnectionState" 
-        ExchangeStatuses="@_exchangeStatuses" />
-    
-    <div class="content-grid">
-        <section class="current-opportunity">
-            <h2>Current Opportunity</h2>
-            @if (_currentOpportunity != null)
-            {
-                <OpportunityCard Opportunity="@_currentOpportunity" />
-            }
-            else
-            {
-                <div class="no-current-opportunity">
-                    <p>Monitoring for opportunities...</p>
-                </div>
-            }
-        </section>
-        
-        <section class="price-feeds">
-            <h2>Live Price Feeds</h2>
-            <div class="price-grid">
-                <PriceDisplay 
-                    ExchangeName="Kraken"
-                    TradingPair="@_tradingPair"
-                    Price="@_krakenPrice"
-                    LastUpdate="@_krakenLastUpdate"
-                    IsConnected="@_krakenConnected" />
-                
-                <PriceDisplay 
-                    ExchangeName="Coinbase"
-                    TradingPair="@_tradingPair"
-                    Price="@_coinbasePrice"
-                    LastUpdate="@_coinbaseLastUpdate"
-                    IsConnected="@_coinbaseConnected" />
+<!-- Professional Trading Terminal Header -->
+<div class="header sticky top-0 z-50">
+    <div class="max-w-screen-2xl mx-auto px-6 py-4">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <h1 class="text-2xl font-bold bg-gradient-to-r from-accent-400 to-accent-600 bg-clip-text text-transparent">
+                    Cryptar
+                </h1>
+                <span class="text-xs text-dark-400 font-medium uppercase tracking-wider">
+                    Real-Time Arbitrage Monitor
+                </span>
             </div>
-        </section>
+            
+            <!-- Exchange Status Indicators -->
+            <div class="flex items-center space-x-6">
+                @foreach (var status in connectionStatuses.Values.OrderBy(s => s.Exchange))
+                {
+                    <div class="flex items-center space-x-2 group">
+                        <div class="@GetStatusDotClass(status.IsConnected)"></div>
+                        <span class="text-sm font-medium @(status.IsConnected ? "text-dark-100" : "text-dark-500")">
+                            @status.Exchange
+                        </span>
+                        @if (!status.IsConnected && !string.IsNullOrEmpty(status.ErrorMessage))
+                        {
+                            <span class="text-xs text-loss hidden group-hover:inline-block ml-1">
+                                (@status.ErrorMessage)
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
     </div>
+</div>
+
+<div class="max-w-screen-2xl mx-auto px-6 py-6 space-y-6">
     
-    <OpportunityHistory 
-        Opportunities="@_opportunityHistory" 
-        OnClearHistory="@ClearHistory" />
+    <!-- Current Opportunity - Hero Section -->
+    @if (currentOpportunity != null)
+    {
+        <div class="card hover-lift">
+            <div class="panel-header">
+                <h2 class="panel-title">Current Opportunity</h2>
+                <div class="badge @(currentOpportunity.NetProfitPercent > 0 ? "badge-success" : "badge-danger")">
+                    @currentOpportunity.NetProfitPercent.ToString("F2")% Net Profit
+                </div>
+            </div>
+            <div class="p-6">
+                <OpportunityCard Opportunity="@currentOpportunity" IsHighlighted="true" />
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="panel-header">
+                <h2 class="panel-title">Waiting for Opportunities</h2>
+            </div>
+            <div class="p-8 text-center">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-surface-overlay mb-4">
+                    <svg class="w-8 h-8 text-accent-500 animate-pulse-subtle" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                </div>
+                <p class="text-dark-400 text-sm">
+                    Monitoring Kraken and Coinbase for arbitrage opportunities...
+                </p>
+            </div>
+        </div>
+    }
+
+    <!-- Market Data Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Kraken Prices -->
+        <div class="card">
+            <div class="panel-header">
+                <div class="flex items-center space-x-2">
+                    <div class="@GetStatusDotClass(GetConnectionStatus("Kraken"))"></div>
+                    <h3 class="panel-title">Kraken</h3>
+                </div>
+                <span class="text-xs text-dark-500 font-mono">BTC/EUR</span>
+            </div>
+            <div class="p-6">
+                @if (krakenPrice != null)
+                {
+                    <PriceDisplay Price="@krakenPrice" />
+                }
+                else
+                {
+                    <div class="space-y-3">
+                        <div class="skeleton h-20 w-full"></div>
+                        <div class="skeleton h-4 w-3/4"></div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Coinbase Prices -->
+        <div class="card">
+            <div class="panel-header">
+                <div class="flex items-center space-x-2">
+                    <div class="@GetStatusDotClass(GetConnectionStatus("Coinbase"))"></div>
+                    <h3 class="panel-title">Coinbase</h3>
+                </div>
+                <span class="text-xs text-dark-500 font-mono">BTC/EUR</span>
+            </div>
+            <div class="p-6">
+                @if (coinbasePrice != null)
+                {
+                    <PriceDisplay Price="@coinbasePrice" />
+                }
+                else
+                {
+                    <div class="space-y-3">
+                        <div class="skeleton h-20 w-full"></div>
+                        <div class="skeleton h-4 w-3/4"></div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Opportunity History -->
+    <div class="card">
+        <div class="panel-header">
+            <h2 class="panel-title">Recent Opportunities</h2>
+            <span class="text-xs text-dark-500">
+                Last 10 opportunities
+            </span>
+        </div>
+        <div>
+            <OpportunityHistory Opportunities="@opportunityHistory" />
+        </div>
+    </div>
+
 </div>
 
 @code {
-    private string _hubConnectionState = "Disconnected";
-    private List<ExchangeConnectionStatusDto> _exchangeStatuses = new();
-    private ArbitrageOpportunityDto? _currentOpportunity;
-    private List<ArbitrageOpportunityDto> _opportunityHistory = new();
-    
-    private string _tradingPair = "BTC/EUR";
-    private decimal? _krakenPrice;
-    private DateTime? _krakenLastUpdate;
-    private bool _krakenConnected;
-    private decimal? _coinbasePrice;
-    private DateTime? _coinbaseLastUpdate;
-    private bool _coinbaseConnected;
+    private ArbitrageOpportunityDto? currentOpportunity;
+    private PriceUpdateDto? krakenPrice;
+    private PriceUpdateDto? coinbasePrice;
+    private List<ArbitrageOpportunityDto> opportunityHistory = new();
+    private Dictionary<string, ExchangeConnectionStatusDto> connectionStatuses = new();
 
     protected override async Task OnInitializedAsync()
     {
-        // Register event handlers
-        HubConnection.OnConnectionStateChanged += HandleConnectionStateChanged;
-        HubConnection.OnOpportunityReceived += HandleOpportunityReceived;
-        HubConnection.OnPriceUpdateReceived += HandlePriceUpdateReceived;
-        HubConnection.OnConnectionStatusReceived += HandleConnectionStatusReceived;
-        HubConnection.OnOpportunityHistoryReceived += HandleOpportunityHistoryReceived;
-        HubConnection.OnErrorReceived += HandleErrorReceived;
+        // Subscribe to Hub events
+        HubConnection.OnOpportunityReceived += HandleOpportunity;
+        HubConnection.OnPriceUpdateReceived += HandlePriceUpdate;
+        HubConnection.OnConnectionStatusReceived += HandleConnectionStatus;
+        HubConnection.OnOpportunityHistoryReceived += HandleOpportunityHistory;
 
-        // Connect to hub
-        try
-        {
-            await HubConnection.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Failed to connect to SignalR hub: {ex.Message}");
-        }
+        await HubConnection.StartAsync();
     }
 
-    private void HandleConnectionStateChanged(string state)
+    private void HandleOpportunity(ArbitrageOpportunityDto opportunity)
     {
-        _hubConnectionState = state;
+        currentOpportunity = opportunity;
         InvokeAsync(StateHasChanged);
     }
 
-    private void HandleOpportunityReceived(ArbitrageOpportunityDto opportunity)
+    private void HandlePriceUpdate(PriceUpdateDto price)
     {
-        _currentOpportunity = opportunity;
-        
-        // Add to history (keep max 10)
-        _opportunityHistory.Insert(0, opportunity);
-        if (_opportunityHistory.Count > 10)
+        if (price.Exchange == "Kraken")
         {
-            _opportunityHistory = _opportunityHistory.Take(10).ToList();
+            krakenPrice = price;
         }
-        
+        else if (price.Exchange == "Coinbase")
+        {
+            coinbasePrice = price;
+        }
         InvokeAsync(StateHasChanged);
     }
 
-    private void HandlePriceUpdateReceived(PriceUpdateDto priceUpdate)
+    private void HandleConnectionStatus(ExchangeConnectionStatusDto status)
     {
-        // Calculate mid-price from bid/ask
-        var midPrice = (priceUpdate.BidPrice + priceUpdate.AskPrice) / 2;
-        
-        if (priceUpdate.Exchange == "Kraken")
-        {
-            _krakenPrice = midPrice;
-            _krakenLastUpdate = priceUpdate.Timestamp.DateTime;
-        }
-        else if (priceUpdate.Exchange == "Coinbase")
-        {
-            _coinbasePrice = midPrice;
-            _coinbaseLastUpdate = priceUpdate.Timestamp.DateTime;
-        }
-        
+        connectionStatuses[status.Exchange] = status;
         InvokeAsync(StateHasChanged);
     }
 
-    private void HandleConnectionStatusReceived(ExchangeConnectionStatusDto status)
+    private void HandleOpportunityHistory(IEnumerable<ArbitrageOpportunityDto> history)
     {
-        // Update exchange status in list
-        var existingStatus = _exchangeStatuses.FirstOrDefault(s => s.Exchange == status.Exchange);
-        if (existingStatus != null)
-        {
-            _exchangeStatuses.Remove(existingStatus);
-        }
-        _exchangeStatuses.Add(status);
-        
-        // Update individual connection flags
-        if (status.Exchange == "Kraken")
-        {
-            _krakenConnected = status.IsConnected;
-        }
-        else if (status.Exchange == "Coinbase")
-        {
-            _coinbaseConnected = status.IsConnected;
-        }
-        
+        opportunityHistory = history.ToList();
         InvokeAsync(StateHasChanged);
     }
 
-    private void HandleOpportunityHistoryReceived(IEnumerable<ArbitrageOpportunityDto> history)
+    private bool GetConnectionStatus(string exchange)
     {
-        _opportunityHistory = history.Take(10).ToList();
-        InvokeAsync(StateHasChanged);
+        return connectionStatuses.TryGetValue(exchange, out var status) && status.IsConnected;
     }
 
-    private void HandleErrorReceived(string error)
+    private string GetStatusDotClass(bool isConnected)
     {
-        Console.WriteLine($"Error from hub: {error}");
-        InvokeAsync(StateHasChanged);
+        return isConnected 
+            ? "status-dot connected" 
+            : "status-dot disconnected";
     }
 
-    private Task ClearHistory()
+    public void Dispose()
     {
-        _opportunityHistory.Clear();
-        _currentOpportunity = null;
-        return Task.CompletedTask;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        // Unregister event handlers
-        HubConnection.OnConnectionStateChanged -= HandleConnectionStateChanged;
-        HubConnection.OnOpportunityReceived -= HandleOpportunityReceived;
-        HubConnection.OnPriceUpdateReceived -= HandlePriceUpdateReceived;
-        HubConnection.OnConnectionStatusReceived -= HandleConnectionStatusReceived;
-        HubConnection.OnOpportunityHistoryReceived -= HandleOpportunityHistoryReceived;
-        HubConnection.OnErrorReceived -= HandleErrorReceived;
-
-        await HubConnection.StopAsync();
+        HubConnection.OnOpportunityReceived -= HandleOpportunity;
+        HubConnection.OnPriceUpdateReceived -= HandlePriceUpdate;
+        HubConnection.OnConnectionStatusReceived -= HandleConnectionStatus;
+        HubConnection.OnOpportunityHistoryReceived -= HandleOpportunityHistory;
     }
 }
-

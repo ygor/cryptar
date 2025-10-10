@@ -18,6 +18,12 @@ if ! command -v dotnet &> /dev/null; then
     exit 1
 fi
 
+echo "${BLUE}📦 Building Tailwind CSS...${NC}"
+cd src/Cryptar.Frontend
+npm run build:css
+cd ../..
+
+echo ""
 echo "${BLUE}📦 Building project...${NC}"
 dotnet build Cryptar.sln
 

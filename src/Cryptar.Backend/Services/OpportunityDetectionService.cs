@@ -84,11 +84,19 @@ public class OpportunityDetectionService
         var buyFees = buyExchange == "Kraken" ? ExchangeFees.Kraken : ExchangeFees.Coinbase;
         var sellFees = sellExchange == "Kraken" ? ExchangeFees.Kraken : ExchangeFees.Coinbase;
 
+        // Calculate fee amounts (assuming 1 BTC trade)
+        var buyFeeAmount = buyPrice * (buyFees.TakerFeePercent / 100m);
+        var sellFeeAmount = sellPrice * (sellFees.TakerFeePercent / 100m);
+
         var netProfit = ArbitrageOpportunityDto.CalculateNetProfitPercent(
             spread,
             buyFees.TakerFeePercent,
             sellFees.TakerFeePercent
         );
+
+        // Calculate profit per BTC
+        var grossProfit = sellPrice - buyPrice;
+        var profitPerBtc = grossProfit - buyFeeAmount - sellFeeAmount;
 
         return new ArbitrageOpportunityDto
         {
@@ -100,6 +108,9 @@ public class OpportunityDetectionService
             SellPrice = sellPrice,
             SpreadPercent = spread,
             EstimatedProfitPercent = netProfit,
+            ProfitPerBtc = profitPerBtc,
+            BuyFeeAmount = buyFeeAmount,
+            SellFeeAmount = sellFeeAmount,
             DetectedAt = DateTimeOffset.UtcNow
         };
     }

@@ -1,0 +1,13 @@
+{
+  "name": "cryptar-frontend",
+  "version": "1.0.0",
+  "description": "Cryptar Frontend - Blazor WASM with Tailwind CSS",
+  "scripts": {
+    "build:css": "tailwindcss -i ./Styles/app.css -o ./wwwroot/css/app.css --minify",
+    "watch:css": "tailwindcss -i ./Styles/app.css -o ./wwwroot/css/app.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.1"
+  }
+}
+

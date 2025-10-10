@@ -1,0 +1,80 @@
+@using Cryptar.Shared.DTOs
+
+<div class="space-y-4">
+    
+    <!-- Bid/Ask Grid -->
+    <div class="grid grid-cols-2 gap-4">
+        
+        <!-- Bid Price -->
+        <div class="space-y-2">
+            <span class="data-label">Bid</span>
+            <div class="price positive">
+                €@Price.BidPrice.ToString("N2")
+            </div>
+        </div>
+
+        <!-- Ask Price -->
+        <div class="space-y-2">
+            <span class="data-label">Ask</span>
+            <div class="price negative">
+                €@Price.AskPrice.ToString("N2")
+            </div>
+        </div>
+    </div>
+
+    <!-- Spread Indicator -->
+    <div class="pt-4 border-t border-surface-border">
+        <div class="flex items-center justify-between">
+            <span class="data-label">Spread</span>
+            <div class="flex items-center space-x-2">
+                <span class="data-value text-accent-400 font-semibold">
+                    €@GetSpread().ToString("N2")
+                </span>
+                <span class="text-xs text-dark-500">
+                    (@GetSpreadPercent().ToString("F2")%)
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Last Updated -->
+    <div class="flex items-center justify-between pt-2 border-t border-surface-border">
+        <span class="text-xs text-dark-500">Last Updated</span>
+        <span class="text-xs text-dark-400 font-mono tabular">
+            @Price.Timestamp.ToString("HH:mm:ss.fff")
+        </span>
+    </div>
+
+    <!-- Freshness Indicator -->
+    @if (GetDataAge() > 2000)
+    {
+        <div class="flex items-center space-x-2 px-3 py-2 bg-loss/10 border border-loss/30 rounded text-xs text-loss">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>Stale data (>2s old)</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public PriceUpdateDto Price { get; set; } = default!;
+
+    private decimal GetSpread()
+    {
+        return Price.AskPrice - Price.BidPrice;
+    }
+
+    private decimal GetSpreadPercent()
+    {
+        if (Price.BidPrice == 0) return 0;
+        return (GetSpread() / Price.BidPrice) * 100;
+    }
+
+    private double GetDataAge()
+    {
+        return (DateTimeOffset.UtcNow - Price.Timestamp).TotalMilliseconds;
+    }
+}
+

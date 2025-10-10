@@ -48,9 +48,15 @@ This will forcefully kill all Cryptar processes.
 - **Low-Latency Detection**: <5ms price processing, <3ms spread calculation
 - **Actual Fee Calculation**: Uses real exchange fees (Kraken 0.26%, Coinbase 0.60%)
 - **Fail-Safe Architecture**: Automatic reconnection, staleness detection, graceful degradation
-- **Real-Time UI**: Blazor WebAssembly with SignalR for instant updates
-- **Dark Theme**: Modern developer-friendly UI (#1e1e2e background)
-- **Comprehensive Testing**: 166 automated tests (161 backend + 5 frontend); 6 UI tests available but skipped by default
+- **Professional Trading Terminal UI**: 
+  - Coinbase Pro-inspired design with Tailwind CSS
+  - High-contrast typography and blue accents
+  - Dense data tables and metric cards
+  - Smooth 150-200ms transitions
+  - Responsive layout with 8px spacing system
+  - Real-time status indicators with subtle animations
+- **Blazor WebAssembly**: Modern frontend with SignalR for instant updates
+- **Comprehensive Testing**: 179 automated tests (174 backend + 5 frontend); 6 UI tests available but skipped by default
 
 ## Architecture Principles
 
@@ -66,13 +72,23 @@ This project follows a strict constitutional framework defined in `.specify/memo
 
 ## Technology Stack
 
+### Backend
 - **Language**: C# 12+ (.NET 8+)
+- **Framework**: ASP.NET Core with SignalR
 - **Async I/O**: ValueTask for hot paths, Task for cold paths
 - **HTTP Client**: HttpClient with SocketsHttpHandler and connection pooling
 - **WebSockets**: System.Net.WebSockets for real-time price feeds
 - **Logging**: Serilog with structured logging
-- **Testing**: xUnit, Moq, Bogus
+- **Testing**: xUnit, Moq, FluentAssertions, Bogus
 - **Benchmarking**: BenchmarkDotNet
+
+### Frontend
+- **Framework**: Blazor WebAssembly (.NET 8)
+- **UI**: Tailwind CSS 3.4+ with custom design system
+- **Real-Time**: SignalR Client for WebSocket communication
+- **Design**: Professional trading terminal inspired by Coinbase Pro
+- **Color Palette**: Dark theme with blue accents (#3B82F6)
+- **Typography**: System fonts with tabular numbers for consistency
 
 ## Performance Standards
 
@@ -211,6 +227,21 @@ cryptar/
 │       └── Integration/          # Playwright end-to-end UI tests
 ├── benchmarks/
 │   └── Cryptar.Benchmarks/       # BenchmarkDotNet performance tests
+├── contracts/                    # Exchange API contracts (exchange-centric, version-aware)
+│   ├── README.md                 # Contract philosophy and structure
+│   ├── CONTRACT_TESTING_APPROACH.md  # Contract-driven testing methodology
+│   ├── kraken/
+│   │   └── v2/                   # Kraken API v2
+│   │       └── websocket/
+│   │           └── ticker/       # Ticker channel
+│   │               ├── README.md # Full contract specification
+│   │               ├── valid-*.json    # Valid examples (must parse)
+│   │               └── invalid-*.json  # Invalid examples (must reject)
+│   └── coinbase/
+│       └── websocket/
+│           └── ticker/
+│               ├── README.md     # Full contract specification
+│               └── *.json        # Contract examples
 ├── specs/
 │   └── 001-show-realtime-arbitrage/  # Feature specification
 │       ├── spec.md               # Requirements & acceptance criteria
@@ -218,11 +249,7 @@ cryptar/
 │       ├── tasks.md              # Task breakdown (72 tasks)
 │       ├── architecture.md       # Architecture documentation
 │       ├── data-model.md         # Entity definitions
-│       ├── research.md           # Exchange API research
-│       └── contracts/            # API contracts (single source of truth)
-│           ├── signalr-hub.md   # SignalR hub contract
-│           ├── exchange-websocket-formats.md  # Exchange API specs with canonical examples
-│           └── CONTRACT_TESTING_APPROACH.md   # Contract-first testing methodology
+│       └── research.md           # Exchange API research
 └── .specify/                     # Specify framework
     ├── memory/
     │   └── constitution.md       # 7 core principles
