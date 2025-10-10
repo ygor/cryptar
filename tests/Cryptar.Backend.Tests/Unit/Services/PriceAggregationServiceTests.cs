@@ -1,0 +1,341 @@
+namespace Cryptar.Backend.Tests.Unit.Services;
+
+using System;
+using System.Threading.Tasks;
+using Bogus;
+using Cryptar.Backend.Models;
+using Cryptar.Backend.Services;
+using Cryptar.Shared.DTOs;
+using FluentAssertions;
+using Microsoft.Extensions.Logging;
+using Moq;
+using Xunit;
+
+/// <summary>
+/// Unit tests for PriceAggregationService.
+/// Tests price update handling, PriceFeed updates, and staleness rejection.
+/// </summary>
+public class PriceAggregationServiceTests
+{
+    private readonly Mock<ILogger<PriceAggregationService>> _loggerMock;
+    private readonly Faker _faker;
+
+    public PriceAggregationServiceTests()
+    {
+        _loggerMock = new Mock<ILogger<PriceAggregationService>>();
+        _faker = new Faker();
+    }
+
+    [Fact]
+    public void Constructor_ShouldInitializeService()
+    {
+        // Arrange & Act
+        var service = new PriceAggregationService(_loggerMock.Object);
+
+        // Assert
+        service.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldStorePriceUpdate_FromKraken()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var priceUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+
+        // Act
+        await service.UpdatePriceAsync(priceUpdate);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed.Should().NotBeNull();
+        feed!.KrakenPrice.Should().NotBeNull();
+        feed.KrakenPrice!.BidPrice.Should().Be(50000.00m);
+        feed.KrakenPrice.AskPrice.Should().Be(50005.00m);
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldStorePriceUpdate_FromCoinbase()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var priceUpdate = new PriceUpdateDto
+        {
+            Exchange = "Coinbase",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50100.00m,
+            AskPrice = 50105.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+
+        // Act
+        await service.UpdatePriceAsync(priceUpdate);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed.Should().NotBeNull();
+        feed!.CoinbasePrice.Should().NotBeNull();
+        feed.CoinbasePrice!.BidPrice.Should().Be(50100.00m);
+        feed.CoinbasePrice.AskPrice.Should().Be(50105.00m);
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldUpdateLastUpdate_WhenPriceUpdated()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var beforeUpdate = DateTimeOffset.UtcNow;
+        var priceUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+
+        // Act
+        await service.UpdatePriceAsync(priceUpdate);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed!.LastUpdate.Should().BeOnOrAfter(beforeUpdate);
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldRejectStaleData_OlderThan2Seconds()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var staleUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow.AddSeconds(-3) // Stale
+        };
+
+        // Act
+        await service.UpdatePriceAsync(staleUpdate);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed.Should().BeNull("stale price data should be rejected");
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldAcceptFreshData_Within2Seconds()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var freshUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow.AddSeconds(-1) // Fresh
+        };
+
+        // Act
+        await service.UpdatePriceAsync(freshUpdate);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed.Should().NotBeNull("fresh price data should be accepted");
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldEmitPriceUpdateEvent_WhenPriceUpdated()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        PriceFeed? emittedFeed = null;
+        service.OnPriceFeedUpdated += (feed) => { emittedFeed = feed; };
+
+        var priceUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+
+        // Act
+        await service.UpdatePriceAsync(priceUpdate);
+
+        // Assert
+        emittedFeed.Should().NotBeNull("event should be emitted when price is updated");
+        emittedFeed!.TradingPair.Should().Be("BTC/EUR");
+    }
+
+    [Fact]
+    public async Task GetPriceFeed_ShouldReturnNull_WhenTradingPairNotTracked()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+
+        // Act
+        var feed = service.GetPriceFeed("ETH/USD");
+
+        // Assert
+        feed.Should().BeNull("should return null for untracked trading pair");
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldHandleBothExchanges_ForSameTradingPair()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var krakenUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+        var coinbaseUpdate = new PriceUpdateDto
+        {
+            Exchange = "Coinbase",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50100.00m,
+            AskPrice = 50105.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+
+        // Act
+        await service.UpdatePriceAsync(krakenUpdate);
+        await service.UpdatePriceAsync(coinbaseUpdate);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed.Should().NotBeNull();
+        feed!.HasBothPrices().Should().BeTrue("should have prices from both exchanges");
+        feed.KrakenPrice!.BidPrice.Should().Be(50000.00m);
+        feed.CoinbasePrice!.BidPrice.Should().Be(50100.00m);
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldOverwritePreviousPrice_FromSameExchange()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var firstUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+        var secondUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50050.00m,
+            AskPrice = 50055.00m,
+            Timestamp = DateTimeOffset.UtcNow.AddMilliseconds(100)
+        };
+
+        // Act
+        await service.UpdatePriceAsync(firstUpdate);
+        await service.UpdatePriceAsync(secondUpdate);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed!.KrakenPrice!.BidPrice.Should().Be(50050.00m, "should use latest price");
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldBeThreadSafe()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var tasks = new List<Task>();
+
+        // Act
+        for (int i = 0; i < 100; i++)
+        {
+            var price = 50000.00m + i;
+            var task = service.UpdatePriceAsync(new PriceUpdateDto
+            {
+                Exchange = i % 2 == 0 ? "Kraken" : "Coinbase",
+                TradingPair = "BTC/EUR",
+                BidPrice = price,
+                AskPrice = price + 5,
+                Timestamp = DateTimeOffset.UtcNow
+            });
+            tasks.Add(task);
+        }
+
+        await Task.WhenAll(tasks);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed.Should().NotBeNull("should handle concurrent updates");
+    }
+
+    [Fact]
+    public async Task UpdatePrice_ShouldRejectInvalidPriceUpdate()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        var invalidUpdate = new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = -100.00m, // Invalid
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        };
+
+        // Act
+        await service.UpdatePriceAsync(invalidUpdate);
+
+        // Assert
+        var feed = service.GetPriceFeed("BTC/EUR");
+        feed.Should().BeNull("invalid price data should be rejected");
+    }
+
+    [Fact]
+    public async Task GetAllPriceFeeds_ShouldReturnAllTrackedPairs()
+    {
+        // Arrange
+        var service = new PriceAggregationService(_loggerMock.Object);
+        await service.UpdatePriceAsync(new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+        await service.UpdatePriceAsync(new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "ETH/EUR",
+            BidPrice = 3000.00m,
+            AskPrice = 3005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+
+        // Act
+        var allFeeds = service.GetAllPriceFeeds();
+
+        // Assert
+        allFeeds.Should().HaveCount(2);
+        allFeeds.Should().Contain(f => f.TradingPair == "BTC/EUR");
+        allFeeds.Should().Contain(f => f.TradingPair == "ETH/EUR");
+    }
+}
+

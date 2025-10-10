@@ -49,46 +49,58 @@
 
 ## Phase 3.2: Tests First (TDD) ⚠️ MUST COMPLETE BEFORE 3.3
 **CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation**
-- [ ] T004 [P] Contract test POST /api/users in tests/contract/test_users_post.py
-- [ ] T005 [P] Contract test GET /api/users/{id} in tests/contract/test_users_get.py
-- [ ] T006 [P] Integration test user registration in tests/integration/test_registration.py
-- [ ] T007 [P] Integration test auth flow in tests/integration/test_auth.py
+- [ ] T004 [P] Contract test: Exchange adapter interface in tests/contract/test_exchange_adapter.cs
+- [ ] T005 [P] Unit test: Arbitrage opportunity detection in tests/unit/test_opportunity_detector.cs
+- [ ] T006 [P] Unit test: Order sizing and slippage calculation in tests/unit/test_order_sizer.cs
+- [ ] T007 [P] Integration test: Exchange API mock responses in tests/integration/test_exchange_integration.cs
+- [ ] T008 [P] Simulation test: Historical price data replay in tests/simulation/test_arbitrage_strategy.cs
 
 ## Phase 3.3: Core Implementation (ONLY after tests are failing)
-- [ ] T008 [P] User model in src/models/user.py
-- [ ] T009 [P] UserService CRUD in src/services/user_service.py
-- [ ] T010 [P] CLI --create-user in src/cli/user_commands.py
-- [ ] T011 POST /api/users endpoint
-- [ ] T012 GET /api/users/{id} endpoint
-- [ ] T013 Input validation
-- [ ] T014 Error handling and logging
+- [ ] T009 [P] IExchangeAdapter interface in src/Exchanges/IExchangeAdapter.cs
+- [ ] T010 [P] Exchange adapter for [ExchangeName] in src/Exchanges/[ExchangeName]Adapter.cs
+- [ ] T011 [P] Arbitrage opportunity detector in src/Strategy/OpportunityDetector.cs
+- [ ] T012 [P] Order sizing service in src/Trading/OrderSizer.cs
+- [ ] T013 [P] Circuit breaker implementation in src/Trading/CircuitBreaker.cs
+- [ ] T014 Order placement with balance checks in src/Trading/OrderExecutor.cs
+- [ ] T015 Position tracking and reconciliation in src/Trading/PositionTracker.cs
+- [ ] T016 Structured logging and metrics in src/Observability/Logger.cs
 
 ## Phase 3.4: Integration
-- [ ] T015 Connect UserService to DB
-- [ ] T016 Auth middleware
-- [ ] T017 Request/response logging
-- [ ] T018 CORS and security headers
+- [ ] T017 WebSocket price feed integration in src/PriceFeeds/WebSocketFeed.cs
+- [ ] T018 API key management from Key Vault in src/Configuration/SecretManager.cs
+- [ ] T019 Health checks and status endpoints in src/Observability/HealthCheck.cs
+- [ ] T020 Trade journal persistence in src/Persistence/TradeJournal.cs
 
 ## Phase 3.5: Polish
-- [ ] T019 [P] Unit tests for validation in tests/unit/test_validation.py
-- [ ] T020 Performance tests (<200ms)
-- [ ] T021 [P] Update docs/api.md
-- [ ] T022 Remove duplication
-- [ ] T023 Run manual-testing.md
+- [ ] T021 [P] BenchmarkDotNet tests for hot paths in benchmarks/TradingBenchmarks.cs
+- [ ] T022 Performance validation: <10ms order placement latency
+- [ ] T023 [P] Security audit: verify no secrets in logs or source
+- [ ] T024 [P] Update docs/architecture.md with system design
+- [ ] T025 Code review: remove duplication and optimize allocations
+- [ ] T026 Simulation run: validate P&L with historical data
 
 ## Dependencies
-- Tests (T004-T007) before implementation (T008-T014)
-- T008 blocks T009, T015
-- T016 blocks T018
-- Implementation before polish (T019-T023)
+- Tests (T004-T008) before implementation (T009-T016)
+- T009 (interface) blocks T010 (adapters)
+- T011, T012, T013 (opportunity, sizing, circuit breaker) block T014 (order executor)
+- T014 (order executor) blocks T015 (position tracker)
+- T009-T016 (core) before T017-T020 (integration)
+- Implementation before polish (T021-T026)
 
 ## Parallel Example
 ```
-# Launch T004-T007 together:
-Task: "Contract test POST /api/users in tests/contract/test_users_post.py"
-Task: "Contract test GET /api/users/{id} in tests/contract/test_users_get.py"
-Task: "Integration test registration in tests/integration/test_registration.py"
-Task: "Integration test auth in tests/integration/test_auth.py"
+# Launch T004-T008 together (all test files):
+Task: "Contract test: Exchange adapter interface in tests/contract/test_exchange_adapter.cs"
+Task: "Unit test: Arbitrage opportunity detection in tests/unit/test_opportunity_detector.cs"
+Task: "Unit test: Order sizing and slippage calculation in tests/unit/test_order_sizer.cs"
+Task: "Integration test: Exchange API mock responses in tests/integration/test_exchange_integration.cs"
+Task: "Simulation test: Historical price data replay in tests/simulation/test_arbitrage_strategy.cs"
+
+# After T009 completes, launch T010-T013 together (independent implementations):
+Task: "Exchange adapter for Binance in src/Exchanges/BinanceAdapter.cs"
+Task: "Arbitrage opportunity detector in src/Strategy/OpportunityDetector.cs"
+Task: "Order sizing service in src/Trading/OrderSizer.cs"
+Task: "Circuit breaker implementation in src/Trading/CircuitBreaker.cs"
 ```
 
 ## Notes

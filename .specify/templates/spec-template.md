@@ -45,10 +45,12 @@ When creating this spec from a user prompt:
 4. **Common underspecified areas**:
    - User types and permissions
    - Data retention/deletion policies  
-   - Performance targets and scale
-   - Error handling behaviors
-   - Integration requirements
-   - Security/compliance needs
+   - Performance targets and scale (critical for trading: latency requirements, throughput)
+   - Error handling behaviors (especially for financial operations)
+   - Integration requirements (exchange APIs, data feeds)
+   - Security/compliance needs (API key management, secure communications)
+   - Risk management (position limits, circuit breakers, slippage tolerance)
+   - Fail-safe behaviors (what happens on exchange disconnection, order failures)
 
 ---
 

@@ -1,50 +1,213 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report:
+Version: 1.0.0 (Initial Constitution)
+Ratification: 2025-10-10
+Modified Principles: N/A (initial version)
+Added Sections: All sections (initial creation)
+Removed Sections: None
+Templates Requiring Updates:
+  ✅ plan-template.md - Constitution Check section references this document
+  ✅ spec-template.md - Aligned with requirement standards
+  ✅ tasks-template.md - Task categories match principle-driven development
+Follow-up TODOs: None
+-->
+
+# Cryptar Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Performance-First (NON-NEGOTIABLE)
+**Every component must be optimized for low latency and high throughput.**
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Performance is the primary competitive advantage in crypto arbitrage. All code must:
+- Target sub-10ms order placement latency from signal detection
+- Use async/await patterns for all I/O operations
+- Implement connection pooling and keep-alive for exchange APIs
+- Profile hot paths and optimize critical trading loops
+- Minimize allocations in price monitoring and order execution paths
+- Use ValueTask for allocation-free async operations where applicable
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+**Rationale**: Arbitrage opportunities exist for milliseconds. Performance directly impacts profitability. A 50ms delay can mean the difference between profit and loss.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. Fail-Safe Architecture (NON-NEGOTIABLE)
+**The system must fail safely and never risk uncontrolled capital loss.**
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+Financial safety supersedes all other concerns:
+- All order placements require explicit balance checks before execution
+- Circuit breakers must halt trading on anomalous conditions (>3 consecutive failures, unexpected price movements >5%, balance discrepancies)
+- Position tracking must be reconciled with exchange state before each trade
+- No order can exceed configured per-trade limits (amount, value, slippage)
+- Startup must verify exchange connectivity and balance synchronization before trading
+- All financial operations must be logged with transaction IDs for audit trails
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+**Rationale**: In trading systems, a single bug can result in catastrophic financial loss. Defensive programming and fail-safe defaults are mandatory.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Real-Time Observability (NON-NEGOTIABLE)
+**Every trading decision, order, and state change must be observable in real-time.**
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+Trading systems require complete visibility:
+- Structured logging (Serilog) with severity levels: Debug (price ticks), Info (opportunities found), Warning (partial fills), Error (failures), Critical (circuit breakers)
+- Metrics collection for: order latency (p50/p95/p99), opportunity count, fill rates, balance drift, API errors
+- Health checks exposing: exchange connectivity status, last trade timestamp, current positions, circuit breaker state
+- Trade journal logging: timestamp, opportunity details, order IDs, fill prices, P&L per trade
+- Correlation IDs linking price signal → opportunity → order → fill
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+**Rationale**: Trading systems must be debuggable in production. Post-mortem analysis requires detailed telemetry. Real-time monitoring enables rapid response to issues.
+
+### IV. Test-First Development (NON-NEGOTIABLE)
+**Tests are written and approved before implementation. Red-Green-Refactor cycle strictly enforced.**
+
+Given the financial risk, TDD is mandatory:
+- Unit tests for all trading logic: opportunity detection, order sizing, slippage calculation
+- Integration tests for exchange adapters with mock responses (order placement, balance queries, WebSocket feeds)
+- Simulation tests using historical price data to validate arbitrage strategies
+- Contract tests verifying exchange API response formats (detecting breaking changes)
+- Tests must fail initially, proving they validate intended behavior
+- Minimum 85% code coverage for core trading modules
+
+**Rationale**: Financial software requires extreme reliability. TDD ensures every code path is tested. It documents intended behavior and prevents regressions.
+
+### V. Modular Exchange Integration
+**Each exchange is an independent, swappable adapter behind a common interface.**
+
+Exchange integration must be decoupled:
+- Define IExchangeAdapter interface: GetOrderBook, PlaceOrder, GetBalances, CancelOrder, StreamPrices
+- Each exchange implementation (Binance, Coinbase, Kraken, etc.) in separate projects
+- Adapters must handle exchange-specific quirks (rate limits, nonce requirements, authentication)
+- Adapter failures must not crash the main process (isolated fault domains)
+- Configuration-driven exchange selection (enable/disable exchanges without code changes)
+- Standardized currency pair normalization (BTC-USD vs BTC/USD vs BTCUSD)
+
+**Rationale**: Exchanges have different APIs, rate limits, and reliability. Modular design enables adding exchanges without modifying core logic. Supports multi-exchange arbitrage strategies.
+
+### VI. Security-First
+**All secrets, API communications, and financial data must be secured.**
+
+Security requirements:
+- API keys stored in Azure Key Vault, AWS Secrets Manager, or encrypted configuration (never in source code)
+- All exchange communications over TLS 1.3+ with certificate validation
+- HMAC signature validation for all exchange API requests
+- No logging of API keys, secrets, or complete order details (mask sensitive fields)
+- Principle of least privilege: trading process runs with minimal permissions
+- Secrets rotation support without application restart
+- Rate limit compliance to prevent IP bans
+
+**Rationale**: Compromised API keys enable unauthorized trading. Security breaches can result in total capital loss. Crypto trading APIs are high-value targets.
+
+### VII. Simplicity and YAGNI
+**Start with the simplest viable architecture. Add complexity only when proven necessary.**
+
+Resist over-engineering:
+- Start with spot arbitrage on 2-3 exchanges before adding futures or cross-exchange
+- Use direct HTTP clients before adding message brokers
+- Implement simple moving average strategies before complex ML models
+- Avoid premature abstraction: patterns emerge after 2-3 exchange integrations
+- No microservices until monolith performance is proven insufficient
+- Document and justify every added dependency
+
+**Rationale**: Trading systems are complex enough. Unnecessary abstractions slow development and obscure bugs. Premature optimization wastes time on non-critical paths.
+
+## Performance Standards
+
+**Latency Requirements**:
+- Price data ingestion: <5ms from WebSocket receive to in-memory update
+- Opportunity detection: <3ms from price update to arbitrage signal
+- Order placement: <10ms from signal to exchange API call
+- Total trade execution (signal → fill confirmation): <100ms target, <500ms maximum
+
+**Throughput Requirements**:
+- Support 1000+ price updates/second per exchange
+- Process 100+ arbitrage opportunities/second (most will be unprofitable after slippage)
+- Handle 10+ concurrent order placements across exchanges
+
+**Resource Constraints**:
+- <500MB memory footprint for core trading engine
+- <5% CPU utilization during idle monitoring (no opportunities)
+- <50% CPU utilization during active trading (10 concurrent orders)
+
+**Measurement**:
+- Profile all critical paths with BenchmarkDotNet
+- Log p50/p95/p99 latency for all trading operations
+- Alert if p95 latency exceeds thresholds (20ms opportunity detection, 50ms order placement)
+
+## Risk Management
+
+**Pre-Trade Controls**:
+- Maximum position size per trade: configured % of total capital (default 2%)
+- Maximum slippage tolerance: configured basis points (default 10bps)
+- Minimum profit threshold: configured to exceed fees + slippage (default 0.3%)
+- Daily loss limit: halt trading if losses exceed threshold (default 5% of capital)
+
+**Runtime Safeguards**:
+- Circuit breaker: pause trading after 3 consecutive failed orders
+- Balance reconciliation: verify exchange balances match internal state every 60 seconds
+- Staleness detection: reject price data older than 2 seconds
+- Order timeout: cancel orders unfilled after 10 seconds
+- Rate limit backoff: exponential retry with jitter on API rate limits
+
+**Post-Trade Monitoring**:
+- Trade journal: record every trade with P&L calculation
+- Daily reconciliation report: compare starting vs ending balances with trade P&L
+- Alerting: notify on circuit breaker triggers, balance discrepancies >1%, API errors
+
+## Development Workflow
+
+**Technology Stack**:
+- Language: C# 12+ (.NET 8+)
+- Async: ValueTask for hot paths, Task for cold paths
+- HTTP: HttpClient with connection pooling and SocketsHttpHandler
+- WebSocket: System.Net.WebSockets for real-time price feeds
+- Logging: Serilog with structured logging
+- Testing: xUnit, Moq, Bogus for test data generation
+- Benchmarking: BenchmarkDotNet for performance testing
+
+**Code Review Requirements**:
+- All PRs must include tests (unit, integration, or simulation)
+- Performance-sensitive code must include benchmark results
+- Changes to order placement/sizing must be reviewed by 2+ developers
+- Security-sensitive code (auth, secrets) requires security review
+- No PR merges with failing tests or unresolved linter warnings
+
+**Quality Gates**:
+- All tests pass (unit, integration, contract)
+- Code coverage ≥85% for core trading modules
+- No critical or high severity linter warnings
+- Benchmark regression check: performance-sensitive paths must not regress >10%
+- Manual simulation test: run against historical data and verify expected P&L
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+**Constitution Authority**:
+This constitution supersedes all other development practices, coding standards, and architectural decisions. When in conflict, constitutional principles take precedence.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Amendment Process**:
+1. Propose amendment with rationale and impact analysis
+2. Review with all project stakeholders
+3. Document migration plan for existing code if principles change
+4. Update version following semantic versioning:
+   - MAJOR: Principle removal or backward-incompatible change
+   - MINOR: New principle or section added
+   - PATCH: Clarifications, wording improvements, non-semantic changes
+5. Update all dependent templates (plan, spec, tasks) to reflect changes
+6. Communicate changes to all developers
+
+**Compliance Verification**:
+- All feature plans must include Constitution Check section
+- Pre-implementation review: verify design aligns with principles
+- Post-design review: verify no violations introduced
+- PR reviews must cite constitutional principles when rejecting patterns
+- Quarterly audit: review codebase for constitutional compliance
+
+**Complexity Justification**:
+Any deviation from constitutional principles must be documented in the feature plan's Complexity Tracking section:
+- Specific principle violated
+- Why the deviation is necessary
+- What simpler alternatives were considered and why they are insufficient
+- Plan to return to compliance in future (if applicable)
+
+**Runtime Guidance**:
+For day-to-day development guidance aligned with these principles, see `CLAUDE.md`, `AGENTS.md`, or your agent-specific guidance file in the repository root.
+
+---
+
+**Version**: 1.0.0 | **Ratified**: 2025-10-10 | **Last Amended**: 2025-10-10

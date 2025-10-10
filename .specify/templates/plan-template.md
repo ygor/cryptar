@@ -47,7 +47,46 @@
 ## Constitution Check
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+**Performance-First**:
+- [ ] Critical paths profiled and optimized for <10ms latency?
+- [ ] Async/await used for all I/O operations?
+- [ ] Hot paths minimize allocations?
+
+**Fail-Safe Architecture**:
+- [ ] Balance checks before all order placements?
+- [ ] Circuit breakers configured for failure scenarios?
+- [ ] Per-trade limits enforced (amount, slippage)?
+- [ ] Audit logging for all financial operations?
+
+**Real-Time Observability**:
+- [ ] Structured logging with correlation IDs?
+- [ ] Metrics defined for latency, fill rates, errors?
+- [ ] Health checks expose system state?
+- [ ] Trade journal logging implemented?
+
+**Test-First Development**:
+- [ ] Tests written and approved before implementation?
+- [ ] Unit tests for trading logic?
+- [ ] Integration tests for exchange adapters?
+- [ ] Simulation tests with historical data?
+- [ ] Target ≥85% code coverage for core modules?
+
+**Modular Exchange Integration**:
+- [ ] IExchangeAdapter interface used?
+- [ ] Each exchange in separate adapter?
+- [ ] Configuration-driven exchange selection?
+- [ ] Fault isolation between adapters?
+
+**Security-First**:
+- [ ] API keys in Key Vault/Secrets Manager (never source code)?
+- [ ] TLS 1.3+ for all exchange communications?
+- [ ] No secrets in logs?
+- [ ] HMAC signature validation?
+
+**Simplicity and YAGNI**:
+- [ ] Simplest viable approach chosen?
+- [ ] Complexity justified in Complexity Tracking section?
+- [ ] Dependencies documented and necessary?
 
 ## Project Structure
 
@@ -216,4 +255,4 @@ directories captured above]
 - [ ] Complexity deviations documented
 
 ---
-*Based on Constitution v2.1.1 - See `/memory/constitution.md`*
+*Based on Constitution v1.0.0 - See `/memory/constitution.md`*

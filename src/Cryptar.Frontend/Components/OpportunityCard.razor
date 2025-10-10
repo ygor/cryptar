@@ -1,0 +1,39 @@
+<div class="opportunity-card @(Opportunity.EstimatedProfitPercent >= 0.5m ? "high-profit" : "low-profit")">
+    <div class="opportunity-header">
+        <span class="trading-pair">@Opportunity.TradingPair</span>
+        <span class="timestamp">@Opportunity.DetectedAt.ToString("HH:mm:ss")</span>
+    </div>
+    
+    <div class="opportunity-body">
+        <div class="direction">
+            <div class="exchange-label">Buy:</div>
+            <div class="exchange-name">@Opportunity.BuyExchange</div>
+            <div class="price">€@Opportunity.BuyPrice.ToString("N2")</div>
+        </div>
+        
+        <div class="arrow">→</div>
+        
+        <div class="direction">
+            <div class="exchange-label">Sell:</div>
+            <div class="exchange-name">@Opportunity.SellExchange</div>
+            <div class="price">€@Opportunity.SellPrice.ToString("N2")</div>
+        </div>
+    </div>
+    
+    <div class="opportunity-footer">
+        <div class="spread">
+            <span class="label">Spread:</span>
+            <span class="value">@Opportunity.SpreadPercent.ToString("F2")%</span>
+        </div>
+        <div class="net-profit @(Opportunity.EstimatedProfitPercent > 0 ? "positive" : "negative")">
+            <span class="label">Est. Profit:</span>
+            <span class="value">@Opportunity.EstimatedProfitPercent.ToString("F2")%</span>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public ArbitrageOpportunityDto Opportunity { get; set; } = null!;
+}
+

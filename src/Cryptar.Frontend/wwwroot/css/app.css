@@ -1,0 +1,416 @@
+/* Cryptar Dark Theme - #1e1e2e background, #d4d4d4 text */
+
+:root {
+    --bg-primary: #1e1e2e;
+    --bg-secondary: #2a2a3e;
+    --bg-tertiary: #363654;
+    --text-primary: #d4d4d4;
+    --text-secondary: #9999aa;
+    --text-muted: #6666aa;
+    --accent-primary: #4dabf7;
+    --accent-success: #51cf66;
+    --accent-warning: #ffd43b;
+    --accent-danger: #ff6b6b;
+    --border-color: #44446e;
+    --shadow: rgba(0, 0, 0, 0.3);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    line-height: 1.6;
+}
+
+.main-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 2rem;
+}
+
+/* App Header */
+.app-header {
+    text-align: center;
+    margin-bottom: 2rem;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid var(--border-color);
+}
+
+.app-header h1 {
+    font-size: 3rem;
+    font-weight: 700;
+    color: var(--accent-primary);
+    margin-bottom: 0.5rem;
+}
+
+.app-header .subtitle {
+    font-size: 1.2rem;
+    color: var(--text-secondary);
+}
+
+/* Connection Status */
+.connection-status {
+    background-color: var(--bg-secondary);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+    border: 1px solid var(--border-color);
+}
+
+.status-header h3 {
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+    color: var(--text-primary);
+}
+
+.status-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.hub-status, .exchange-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.exchange-statuses {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-left: 1rem;
+}
+
+.status-indicator {
+    font-size: 1.2rem;
+    font-weight: bold;
+}
+
+.status-indicator.connected {
+    color: var(--accent-success);
+}
+
+.status-indicator.disconnected {
+    color: var(--accent-danger);
+}
+
+.status-text {
+    color: var(--text-secondary);
+}
+
+.warning-banner {
+    background-color: var(--accent-warning);
+    color: var(--bg-primary);
+    padding: 1rem;
+    border-radius: 6px;
+    font-weight: 600;
+    text-align: center;
+    margin-top: 1rem;
+}
+
+/* Content Grid */
+.content-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    margin-bottom: 2rem;
+}
+
+@media (max-width: 968px) {
+    .content-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.current-opportunity, .price-feeds {
+    background-color: var(--bg-secondary);
+    border-radius: 8px;
+    padding: 1.5rem;
+    border: 1px solid var(--border-color);
+}
+
+.current-opportunity h2, .price-feeds h2 {
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+    color: var(--accent-primary);
+}
+
+.no-current-opportunity {
+    text-align: center;
+    padding: 2rem;
+    color: var(--text-muted);
+}
+
+/* Price Grid */
+.price-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+@media (max-width: 768px) {
+    .price-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Price Display */
+.price-display {
+    background-color: var(--bg-tertiary);
+    border-radius: 6px;
+    padding: 1rem;
+    border: 1px solid var(--border-color);
+}
+
+.price-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+}
+
+.exchange-name {
+    font-weight: 600;
+    color: var(--accent-primary);
+}
+
+.trading-pair {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+}
+
+.price-body {
+    text-align: center;
+    padding: 1rem 0;
+}
+
+.price-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.last-update {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-top: 0.5rem;
+}
+
+.no-price {
+    font-size: 1.2rem;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.price-footer {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border-color);
+}
+
+/* Opportunity Card */
+.opportunity-card {
+    background-color: var(--bg-tertiary);
+    border-radius: 8px;
+    padding: 1.5rem;
+    border: 2px solid var(--border-color);
+    transition: all 0.3s ease;
+    margin-bottom: 1rem;
+}
+
+.opportunity-card.high-profit {
+    border-color: var(--accent-success);
+    box-shadow: 0 0 15px var(--shadow);
+}
+
+.opportunity-card.low-profit {
+    border-color: var(--accent-warning);
+}
+
+.opportunity-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.opportunity-header .trading-pair {
+    font-weight: 700;
+    font-size: 1.2rem;
+    color: var(--accent-primary);
+}
+
+.opportunity-header .timestamp {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.opportunity-body {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 1rem;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.direction {
+    text-align: center;
+}
+
+.exchange-label {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.25rem;
+}
+
+.opportunity-body .exchange-name {
+    font-weight: 600;
+    color: var(--accent-primary);
+    margin-bottom: 0.5rem;
+}
+
+.opportunity-body .price {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.arrow {
+    font-size: 2rem;
+    color: var(--accent-primary);
+}
+
+.opportunity-footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-color);
+}
+
+.spread, .net-profit {
+    display: flex;
+    flex-direction: column;
+}
+
+.opportunity-footer .label {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.25rem;
+}
+
+.opportunity-footer .value {
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.spread .value {
+    color: var(--accent-warning);
+}
+
+.net-profit.positive .value {
+    color: var(--accent-success);
+}
+
+.net-profit.negative .value {
+    color: var(--accent-danger);
+}
+
+/* Opportunity History */
+.opportunity-history {
+    background-color: var(--bg-secondary);
+    border-radius: 8px;
+    padding: 1.5rem;
+    border: 1px solid var(--border-color);
+}
+
+.history-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.history-header h3 {
+    font-size: 1.5rem;
+    color: var(--accent-primary);
+}
+
+.clear-button {
+    background-color: var(--accent-danger);
+    color: var(--text-primary);
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background-color 0.2s;
+}
+
+.clear-button:hover {
+    background-color: #ff5252;
+}
+
+.opportunities-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.no-opportunities {
+    text-align: center;
+    padding: 3rem;
+    color: var(--text-muted);
+}
+
+.no-opportunities .hint {
+    font-size: 0.9rem;
+    margin-top: 0.5rem;
+    font-style: italic;
+}
+
+/* Animations */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.opportunity-card {
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+/* Loading Spinner */
+#blazor-error-ui {
+    background: var(--accent-warning);
+    bottom: 0;
+    box-shadow: 0 -1px 2px var(--shadow);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}
