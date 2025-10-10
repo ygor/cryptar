@@ -8,6 +8,26 @@ Cryptar is a **real-time arbitrage opportunity detection system** that monitors 
 
 **Current Status**: ✅ **MVP Complete** (October 2025)
 
+## 🚀 Quick Start
+
+### Start the Application
+```bash
+./start.sh
+```
+This will:
+- Build the solution
+- Start the backend (ASP.NET Core) at http://localhost:5000
+- Start the frontend (Blazor WASM) at http://localhost:5001
+- Press `Ctrl+C` to stop all services
+
+### Run All Tests
+```bash
+./test.sh              # Run all tests
+./test.sh -v           # Verbose output
+./test.sh -f 'Category=Contract'  # Run specific test category
+./test.sh --help       # See all options
+```
+
 ## Key Features
 
 - **Real-Time WebSocket Feeds**: Live price data from Kraken and Coinbase

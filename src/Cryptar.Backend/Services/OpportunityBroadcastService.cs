@@ -91,7 +91,7 @@ public class OpportunityBroadcastService : BackgroundService
             };
 
             // Wire up opportunity detection events
-            _opportunityDetection.OnOpportunityDetected += async (opportunity) =>
+            _opportunityDetection.OnOpportunityDetected += (opportunity) =>
             {
                 // Already handled in PriceFeedUpdated, but kept for extensibility
                 _logger.LogDebug("Opportunity detected: {OpportunityId}", opportunity.Id);

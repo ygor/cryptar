@@ -139,7 +139,7 @@ public class KrakenWebSocketClientTests
     /// Message format documented in: specs/001-show-realtime-arbitrage/contracts/exchange-websocket-formats.md
     /// </summary>
     [Fact]
-    public async Task ParseMessage_ShouldHandleTickerMessage()
+    public void ParseMessage_ShouldHandleTickerMessage()
     {
         // Arrange
         var client = new KrakenWebSocketClient(_loggerMock.Object);
@@ -211,7 +211,7 @@ public class KrakenWebSocketClientTests
     }
 
     [Fact]
-    public async Task Reconnect_ShouldRespectMaxBackoff_Of32Seconds()
+    public void Reconnect_ShouldRespectMaxBackoff_Of32Seconds()
     {
         // Arrange
         var client = new KrakenWebSocketClient(_loggerMock.Object);

@@ -98,7 +98,7 @@ public class CoinbaseWebSocketClientTests
     /// Message format documented in: specs/001-show-realtime-arbitrage/contracts/exchange-websocket-formats.md
     /// </summary>
     [Fact]
-    public async Task ParseMessage_ShouldHandleTickerMessage()
+    public void ParseMessage_ShouldHandleTickerMessage()
     {
         // Arrange
         var client = new CoinbaseWebSocketClient(_loggerMock.Object);

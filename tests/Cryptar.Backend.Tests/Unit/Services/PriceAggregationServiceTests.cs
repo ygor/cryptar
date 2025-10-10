@@ -179,7 +179,7 @@ public class PriceAggregationServiceTests
     }
 
     [Fact]
-    public async Task GetPriceFeed_ShouldReturnNull_WhenTradingPairNotTracked()
+    public void GetPriceFeed_ShouldReturnNull_WhenTradingPairNotTracked()
     {
         // Arrange
         var service = new PriceAggregationService(_loggerMock.Object);
