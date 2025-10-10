@@ -6,62 +6,93 @@ namespace Cryptar.Backend.Tests.Helpers;
 /// These files are the SINGLE SOURCE OF TRUTH for contract testing.
 /// Never hard-code JSON in tests - always load from these files.
 /// 
-/// Location: specs/001-show-realtime-arbitrage/contracts/examples/
+/// Location: contracts/ (root-level, organized by exchange and API version)
 /// </summary>
 public static class ContractExamples
 {
-    private static readonly string ContractExamplesPath = 
-        Path.Combine(GetRepositoryRoot(), "specs", "001-show-realtime-arbitrage", "contracts", "examples");
+    private static readonly string ContractsRootPath = 
+        Path.Combine(GetRepositoryRoot(), "contracts");
 
     /// <summary>
-    /// Loads a Kraken contract example JSON file.
+    /// Loads a Kraken contract example JSON file from the default v2 websocket ticker location.
     /// </summary>
-    /// <param name="filename">Filename within kraken/ directory (e.g., "valid-ticker-minimal.json")</param>
+    /// <param name="filename">Filename (e.g., "valid-ticker-minimal.json")</param>
     /// <returns>JSON string content</returns>
     public static string LoadKraken(string filename)
     {
-        var path = Path.Combine(ContractExamplesPath, "kraken", filename);
+        return LoadKraken("v2/websocket/ticker", filename);
+    }
+
+    /// <summary>
+    /// Loads a Kraken contract example JSON file from a specific contract path.
+    /// </summary>
+    /// <param name="contractPath">Path relative to contracts/kraken/ (e.g., "v2/websocket/ticker")</param>
+    /// <param name="filename">Filename (e.g., "valid-ticker-minimal.json")</param>
+    /// <returns>JSON string content</returns>
+    public static string LoadKraken(string contractPath, string filename)
+    {
+        var path = Path.Combine(ContractsRootPath, "kraken", contractPath, filename);
         
         if (!File.Exists(path))
         {
             throw new FileNotFoundException(
-                $"Contract example not found: {filename}. " +
+                $"Kraken contract example not found: {filename}. " +
                 $"Expected at: {path}. " +
-                $"Ensure the contract examples directory exists and contains the specified file.");
+                $"Contract path: kraken/{contractPath}");
         }
 
         return File.ReadAllText(path);
     }
 
     /// <summary>
-    /// Loads a Coinbase contract example JSON file.
+    /// Loads a Coinbase contract example JSON file from the default websocket ticker location.
     /// </summary>
-    /// <param name="filename">Filename within coinbase/ directory</param>
+    /// <param name="filename">Filename (e.g., "valid-ticker-minimal.json")</param>
     /// <returns>JSON string content</returns>
     public static string LoadCoinbase(string filename)
     {
-        var path = Path.Combine(ContractExamplesPath, "coinbase", filename);
+        return LoadCoinbase("websocket/ticker", filename);
+    }
+
+    /// <summary>
+    /// Loads a Coinbase contract example JSON file from a specific contract path.
+    /// </summary>
+    /// <param name="contractPath">Path relative to contracts/coinbase/ (e.g., "websocket/ticker")</param>
+    /// <param name="filename">Filename (e.g., "valid-ticker-minimal.json")</param>
+    /// <returns>JSON string content</returns>
+    public static string LoadCoinbase(string contractPath, string filename)
+    {
+        var path = Path.Combine(ContractsRootPath, "coinbase", contractPath, filename);
         
         if (!File.Exists(path))
         {
             throw new FileNotFoundException(
-                $"Contract example not found: {filename}. " +
-                $"Expected at: {path}");
+                $"Coinbase contract example not found: {filename}. " +
+                $"Expected at: {path}. " +
+                $"Contract path: coinbase/{contractPath}");
         }
 
         return File.ReadAllText(path);
     }
 
     /// <summary>
-    /// Gets all Kraken example filenames.
+    /// Gets all Kraken example filenames from the default v2 websocket ticker location.
     /// </summary>
     public static IEnumerable<string> GetAllKrakenExamples()
     {
-        var krakenDir = Path.Combine(ContractExamplesPath, "kraken");
+        return GetAllKrakenExamples("v2/websocket/ticker");
+    }
+
+    /// <summary>
+    /// Gets all Kraken example filenames from a specific contract path.
+    /// </summary>
+    public static IEnumerable<string> GetAllKrakenExamples(string contractPath)
+    {
+        var krakenDir = Path.Combine(ContractsRootPath, "kraken", contractPath);
         
         if (!Directory.Exists(krakenDir))
         {
-            throw new DirectoryNotFoundException($"Kraken examples directory not found: {krakenDir}");
+            throw new DirectoryNotFoundException($"Kraken contract directory not found: {krakenDir}");
         }
 
         return Directory.GetFiles(krakenDir, "*.json")
@@ -94,9 +125,9 @@ public static class ContractExamples
 
         while (current != null)
         {
-            // Look for .git directory or specs/ directory as indicator of repo root
+            // Look for .git directory or contracts/ directory as indicator of repo root
             if (Directory.Exists(Path.Combine(current.FullName, ".git")) ||
-                Directory.Exists(Path.Combine(current.FullName, "specs")))
+                Directory.Exists(Path.Combine(current.FullName, "contracts")))
             {
                 return current.FullName;
             }
