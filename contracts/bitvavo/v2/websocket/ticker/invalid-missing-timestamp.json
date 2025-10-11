@@ -1,0 +1,7 @@
+{
+  "event": "ticker",
+  "market": "BTC-EUR",
+  "bestBid": "50000.00",
+  "bestAsk": "50050.00"
+}
+

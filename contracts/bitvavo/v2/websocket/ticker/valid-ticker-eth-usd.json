@@ -1,0 +1,11 @@
+{
+  "event": "ticker",
+  "market": "ETH-USD",
+  "timestamp": 1697880000000,
+  "bestBid": "2800.50",
+  "bestBidSize": "5.2",
+  "bestAsk": "2801.25",
+  "bestAskSize": "3.8",
+  "lastPrice": "2800.75"
+}
+

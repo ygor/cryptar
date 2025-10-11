@@ -101,6 +101,62 @@ public static class ContractExamples
     }
 
     /// <summary>
+    /// Loads a Bitvavo contract example JSON file from the default v2 websocket ticker location.
+    /// </summary>
+    /// <param name="filename">Filename (e.g., "valid-ticker-minimal.json")</param>
+    /// <returns>JSON string content</returns>
+    public static string LoadBitvavo(string filename)
+    {
+        return LoadBitvavo("v2/websocket/ticker", filename);
+    }
+
+    /// <summary>
+    /// Loads a Bitvavo contract example JSON file from a specific contract path.
+    /// </summary>
+    /// <param name="contractPath">Path relative to contracts/bitvavo/ (e.g., "v2/websocket/ticker")</param>
+    /// <param name="filename">Filename (e.g., "valid-ticker-minimal.json")</param>
+    /// <returns>JSON string content</returns>
+    public static string LoadBitvavo(string contractPath, string filename)
+    {
+        var path = Path.Combine(ContractsRootPath, "bitvavo", contractPath, filename);
+        
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException(
+                $"Bitvavo contract example not found: {filename}. " +
+                $"Expected at: {path}. " +
+                $"Contract path: bitvavo/{contractPath}");
+        }
+
+        return File.ReadAllText(path);
+    }
+
+    /// <summary>
+    /// Gets all Bitvavo example filenames from the default v2 websocket ticker location.
+    /// </summary>
+    public static IEnumerable<string> GetAllBitvavoExamples()
+    {
+        return GetAllBitvavoExamples("v2/websocket/ticker");
+    }
+
+    /// <summary>
+    /// Gets all Bitvavo example filenames from a specific contract path.
+    /// </summary>
+    public static IEnumerable<string> GetAllBitvavoExamples(string contractPath)
+    {
+        var bitvavoDir = Path.Combine(ContractsRootPath, "bitvavo", contractPath);
+        
+        if (!Directory.Exists(bitvavoDir))
+        {
+            throw new DirectoryNotFoundException($"Bitvavo contract directory not found: {bitvavoDir}");
+        }
+
+        return Directory.GetFiles(bitvavoDir, "*.json")
+            .Select(Path.GetFileName)
+            .Where(f => f != null)!;
+    }
+
+    /// <summary>
     /// Determines if a contract example filename indicates it should parse successfully.
     /// </summary>
     /// <param name="filename">Example filename</param>

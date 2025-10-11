@@ -1,0 +1,16 @@
+{
+  "event": "ticker",
+  "market": "BTC-EUR",
+  "timestamp": 1638360123456,
+  "bestBid": "50000.00",
+  "bestBidSize": "0.5",
+  "bestAsk": "50050.00",
+  "bestAskSize": "0.3",
+  "lastPrice": "50025.00",
+  "volume": "123.45",
+  "volumeQuote": "6172500.00",
+  "open": "49000.00",
+  "high": "51000.00",
+  "low": "48500.00"
+}
+

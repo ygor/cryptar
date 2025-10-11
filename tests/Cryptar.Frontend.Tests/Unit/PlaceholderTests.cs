@@ -55,6 +55,7 @@ public class PlaceholderTests
             BuyExchange = "Kraken",
             SellExchange = "Coinbase",
             TradingPair = "BTC/EUR",
+            ExchangeCombinationId = "Coinbase↔Kraken", // Feature 002
             BuyPrice = 50000.00m,
             SellPrice = 50500.00m,
             SpreadPercent = 1.0m,

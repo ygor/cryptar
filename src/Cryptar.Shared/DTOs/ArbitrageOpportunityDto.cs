@@ -35,6 +35,13 @@ public class ArbitrageOpportunityDto
     
     public string TradingPair { get; set; } = string.Empty;
     
+    /// <summary>
+    /// Exchange combination identifier (e.g., "Bitvavo↔Kraken", "Coinbase↔Kraken")
+    /// Format: "{Exchange1}↔{Exchange2}" (alphabetically sorted)
+    /// Added in Feature 002 for multi-exchange support
+    /// </summary>
+    public string ExchangeCombinationId { get; set; } = string.Empty;
+    
     // Prices
     public decimal BuyPrice { get; set; }
     public decimal SellPrice { get; set; }
@@ -109,6 +116,7 @@ public class ArbitrageOpportunityDto
         if (string.IsNullOrWhiteSpace(BuyExchange)) return false;
         if (string.IsNullOrWhiteSpace(SellExchange)) return false;
         if (string.IsNullOrWhiteSpace(TradingPair)) return false;
+        if (string.IsNullOrWhiteSpace(ExchangeCombinationId)) return false; // Feature 002
         if (BuyPrice <= 0) return false;
         if (SellPrice <= 0) return false;
         if (SellPrice <= BuyPrice) return false;

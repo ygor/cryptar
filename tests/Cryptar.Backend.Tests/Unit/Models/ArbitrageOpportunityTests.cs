@@ -15,6 +15,7 @@ public class ArbitrageOpportunityTests
         var buyExchange = "Kraken";
         var sellExchange = "Coinbase";
         var tradingPair = "BTC/EUR";
+        var exchangeCombinationId = "Coinbase↔Kraken"; // Feature 002: Multi-exchange
         var buyPrice = 50000.00m;
         var sellPrice = 50500.00m;
         var spreadPercent = 1.00m;
@@ -28,6 +29,7 @@ public class ArbitrageOpportunityTests
             BuyExchange = buyExchange,
             SellExchange = sellExchange,
             TradingPair = tradingPair,
+            ExchangeCombinationId = exchangeCombinationId,
             BuyPrice = buyPrice,
             SellPrice = sellPrice,
             SpreadPercent = spreadPercent,
@@ -40,6 +42,7 @@ public class ArbitrageOpportunityTests
         opportunity.BuyExchange.Should().Be(buyExchange);
         opportunity.SellExchange.Should().Be(sellExchange);
         opportunity.TradingPair.Should().Be(tradingPair);
+        opportunity.ExchangeCombinationId.Should().Be(exchangeCombinationId);
         opportunity.BuyPrice.Should().Be(buyPrice);
         opportunity.SellPrice.Should().Be(sellPrice);
         opportunity.SpreadPercent.Should().Be(spreadPercent);
@@ -210,6 +213,7 @@ public class ArbitrageOpportunityTests
             BuyExchange = "Kraken",
             SellExchange = "Coinbase",
             TradingPair = "BTC/EUR",
+            ExchangeCombinationId = "Coinbase↔Kraken", // Feature 002
             BuyPrice = 50000.00m,
             SellPrice = 50500.00m,
             SpreadPercent = 1.00m,
@@ -222,6 +226,31 @@ public class ArbitrageOpportunityTests
 
         // Assert
         isValid.Should().BeTrue("all fields are valid");
+    }
+
+    [Fact]
+    public void IsValid_ShouldReturnFalse_WhenExchangeCombinationIdIsEmpty()
+    {
+        // Arrange - Feature 002: Test new ExchangeCombinationId validation
+        var opportunity = new ArbitrageOpportunityDto
+        {
+            Id = Guid.NewGuid(),
+            BuyExchange = "Kraken",
+            SellExchange = "Coinbase",
+            TradingPair = "BTC/EUR",
+            ExchangeCombinationId = "", // Invalid: empty
+            BuyPrice = 50000.00m,
+            SellPrice = 50500.00m,
+            SpreadPercent = 1.00m,
+            EstimatedProfitPercent = 0.14m,
+            DetectedAt = DateTimeOffset.UtcNow
+        };
+
+        // Act
+        var isValid = opportunity.IsValid();
+
+        // Assert
+        isValid.Should().BeFalse("ExchangeCombinationId cannot be empty");
     }
 
     #region ViabilityStatus Tests (Phase 3.7)
