@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Cryptar.Backend.Exchanges;
 using Cryptar.Backend.Hubs;
 using Cryptar.Backend.Models;
+using Cryptar.Backend.Services; // Feature 002 (T034)
 using Cryptar.Shared.DTOs;
 using FluentAssertions;
 using Microsoft.AspNetCore.SignalR;
@@ -22,6 +23,7 @@ public class ArbitrageHubIntegrationTests
     private readonly Mock<KrakenWebSocketClient> _mockKrakenClient;
     private readonly Mock<CoinbaseWebSocketClient> _mockCoinbaseClient;
     private readonly OpportunityHistory _opportunityHistory;
+    private readonly ExchangeHealthService _exchangeHealthService; // Feature 002 (T034)
     private readonly Mock<ILogger<ArbitrageHub>> _mockLogger;
 
     public ArbitrageHubIntegrationTests()
@@ -34,6 +36,12 @@ public class ArbitrageHubIntegrationTests
             null!);
         _opportunityHistory = new OpportunityHistory(10);
         _mockLogger = new Mock<ILogger<ArbitrageHub>>();
+        
+        // Feature 002 (T034): Add ExchangeHealthService
+        var mockHubContext = new Mock<IHubContext<ArbitrageHub>>();
+        _exchangeHealthService = new ExchangeHealthService(
+            Mock.Of<ILogger<ExchangeHealthService>>(),
+            mockHubContext.Object);
     }
 
     private ArbitrageHub CreateHub(Mock<IHubCallerClients> mockClients)
@@ -42,6 +50,7 @@ public class ArbitrageHubIntegrationTests
             _mockKrakenClient.Object,
             _mockCoinbaseClient.Object,
             _opportunityHistory,
+            _exchangeHealthService, // Feature 002 (T034)
             _mockLogger.Object)
         {
             Clients = mockClients.Object

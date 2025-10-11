@@ -26,60 +26,97 @@ public class OpportunityDetectionService
 
     public async Task<ArbitrageOpportunityDto?> DetectOpportunityAsync(PriceFeed feed)
     {
-        // Validate price feed
-        if (!feed.HasBothPrices())
+        // Feature 002: Get all exchanges with prices for this feed
+        var exchanges = feed.GetAvailableExchanges().ToList();
+        
+        if (exchanges.Count < 2)
+        {
+            _logger.LogDebug("Cannot detect opportunity - need at least 2 exchanges, found {Count}", exchanges.Count);
+            return null;
+        }
+
+        // Get trading pair from first price update (all should have same pair)
+        var tradingPair = feed.GetAvailablePairs().FirstOrDefault();
+        if (string.IsNullOrEmpty(tradingPair))
         {
             return null;
         }
 
-        // CRITICAL: Capture snapshot of both prices atomically
-        // If either price changes during calculation, the opportunity is invalid
-        var krakenSnapshot = feed.KrakenPrice!;
-        var coinbaseSnapshot = feed.CoinbasePrice!;
+        // CRITICAL: Capture snapshot of all exchange prices atomically
+        // If any price changes during calculation, the opportunity is invalid
+        var priceSnapshot = new Dictionary<string, PriceUpdateDto>();
+        foreach (var exchange in exchanges)
+        {
+            var price = feed.GetPrice(exchange, tradingPair);
+            if (price != null)
+            {
+                priceSnapshot[exchange] = price;
+            }
+        }
 
-        // Calculate both directions using the snapshot
-        var krakenToCoinbase = CalculateOpportunity(
-            buyExchange: "Kraken",
-            sellExchange: "Coinbase",
-            buyPrice: krakenSnapshot.AskPrice,
-            sellPrice: coinbaseSnapshot.BidPrice,
-            feed.TradingPair,
-            _spreadThreshold
-        );
+        if (priceSnapshot.Count < 2)
+        {
+            return null;
+        }
 
-        var coinbaseToKraken = CalculateOpportunity(
-            buyExchange: "Coinbase",
-            sellExchange: "Kraken",
-            buyPrice: coinbaseSnapshot.AskPrice,
-            sellPrice: krakenSnapshot.BidPrice,
-            feed.TradingPair,
-            _spreadThreshold
-        );
+        // Feature 002: Calculate opportunities for all N×N exchange combinations
+        ArbitrageOpportunityDto? bestOpportunity = null;
+        
+        foreach (var buyExchange in priceSnapshot.Keys)
+        {
+            foreach (var sellExchange in priceSnapshot.Keys)
+            {
+                if (buyExchange == sellExchange)
+                    continue; // Skip same exchange
 
-        // Select the comparison with higher spread (best direction to trade)
-        var bestComparison = krakenToCoinbase.SpreadPercent > coinbaseToKraken.SpreadPercent
-            ? krakenToCoinbase
-            : coinbaseToKraken;
+                var buyPrice = priceSnapshot[buyExchange].AskPrice;
+                var sellPrice = priceSnapshot[sellExchange].BidPrice;
+
+                var opportunity = CalculateOpportunity(
+                    buyExchange,
+                    sellExchange,
+                    buyPrice,
+                    sellPrice,
+                    tradingPair,
+                    _spreadThreshold
+                );
+
+                // Select best opportunity (highest spread)
+                if (bestOpportunity == null || opportunity.SpreadPercent > bestOpportunity.SpreadPercent)
+                {
+                    bestOpportunity = opportunity;
+                }
+            }
+        }
+
+        if (bestOpportunity == null)
+        {
+            return null;
+        }
 
         // CRITICAL: Validate snapshot is still current
-        // If either price has been updated since we captured the snapshot, this comparison is stale
-        if (feed.KrakenPrice != krakenSnapshot || feed.CoinbasePrice != coinbaseSnapshot)
+        // If any price has been updated since we captured the snapshot, this comparison is stale
+        foreach (var exchange in priceSnapshot.Keys)
         {
-            _logger.LogWarning("⚠️ Price comparison invalidated - prices changed during calculation");
-            return null;
+            var currentPrice = feed.GetPrice(exchange, tradingPair);
+            if (currentPrice != priceSnapshot[exchange])
+            {
+                _logger.LogWarning("⚠️ Price comparison invalidated - {Exchange} price changed during calculation", exchange);
+                return null;
+            }
         }
 
-        // Phase 3.7: Log all comparisons with viability status
-        _logger.LogInformation("Price comparison: Buy {BuyEx} @ {BuyPrice}, Sell {SellEx} @ {SellPrice}, Spread={Spread}%, Profit={Profit}%, Status={Status}",
-            bestComparison.BuyExchange, bestComparison.BuyPrice,
-            bestComparison.SellExchange, bestComparison.SellPrice,
-            bestComparison.SpreadPercent, bestComparison.EstimatedProfitPercent,
-            bestComparison.ViabilityStatus);
+        // Phase 3.7 + Feature 002: Log best comparison with viability status
+        _logger.LogInformation("Best opportunity: Buy {BuyEx} @ {BuyPrice}, Sell {SellEx} @ {SellPrice}, Spread={Spread}%, Profit={Profit}%, Status={Status}",
+            bestOpportunity.BuyExchange, bestOpportunity.BuyPrice,
+            bestOpportunity.SellExchange, bestOpportunity.SellPrice,
+            bestOpportunity.SpreadPercent, bestOpportunity.EstimatedProfitPercent,
+            bestOpportunity.ViabilityStatus);
 
         // Emit event for ALL comparisons (not just viable)
-        OnOpportunityDetected?.Invoke(bestComparison);
+        OnOpportunityDetected?.Invoke(bestOpportunity);
 
-        return await Task.FromResult(bestComparison);
+        return await Task.FromResult(bestOpportunity);
     }
 
     private static ArbitrageOpportunityDto CalculateOpportunity(
@@ -92,9 +129,9 @@ public class OpportunityDetectionService
     {
         var spread = ArbitrageOpportunityDto.CalculateSpreadPercent(buyPrice, sellPrice);
 
-        // Get fees
-        var buyFees = buyExchange == "Kraken" ? ExchangeFees.Kraken : ExchangeFees.Coinbase;
-        var sellFees = sellExchange == "Kraken" ? ExchangeFees.Kraken : ExchangeFees.Coinbase;
+        // Feature 002: Get fees dynamically based on exchange
+        var buyFees = GetExchangeFees(buyExchange);
+        var sellFees = GetExchangeFees(sellExchange);
 
         // Calculate fee amounts (assuming 1 BTC trade)
         var buyFeeAmount = buyPrice * (buyFees.TakerFeePercent / 100m);
@@ -117,12 +154,16 @@ public class OpportunityDetectionService
             spreadThreshold
         );
 
+        // Feature 002: Create ExchangeCombinationId (alphabetically sorted)
+        var exchangeCombinationId = CreateExchangeCombinationId(buyExchange, sellExchange);
+
         return new ArbitrageOpportunityDto
         {
             Id = Guid.NewGuid(),
             BuyExchange = buyExchange,
             SellExchange = sellExchange,
             TradingPair = tradingPair,
+            ExchangeCombinationId = exchangeCombinationId, // Feature 002
             BuyPrice = buyPrice,
             SellPrice = sellPrice,
             SpreadPercent = spread,
@@ -133,6 +174,36 @@ public class OpportunityDetectionService
             DetectedAt = DateTimeOffset.UtcNow,
             ViabilityStatus = viabilityStatus
         };
+    }
+
+    /// <summary>
+    /// Feature 002: Get fees for an exchange dynamically
+    /// </summary>
+    private static ExchangeFees GetExchangeFees(string exchangeName)
+    {
+        return exchangeName switch
+        {
+            "Kraken" => ExchangeFees.Kraken,
+            "Coinbase" => ExchangeFees.Coinbase,
+            "Bitvavo" => ExchangeFees.Bitvavo,
+            _ => throw new ArgumentException($"Unknown exchange: {exchangeName}", nameof(exchangeName))
+        };
+    }
+
+    /// <summary>
+    /// Feature 002 (T018): Create exchange combination ID (alphabetically sorted)
+    /// </summary>
+    private static string CreateExchangeCombinationId(string exchange1, string exchange2)
+    {
+        // Always alphabetically sorted for consistency
+        if (string.Compare(exchange1, exchange2, StringComparison.Ordinal) < 0)
+        {
+            return $"{exchange1}↔{exchange2}";
+        }
+        else
+        {
+            return $"{exchange2}↔{exchange1}";
+        }
     }
 }
 

@@ -27,15 +27,20 @@ try
     builder.Services.Configure<ExchangeSettings>(
         builder.Configuration.GetSection(ExchangeSettings.SectionName));
 
+    // Feature 002 (T029): Register configuration loader
+    builder.Services.AddSingleton<ExchangeConfigurationLoader>();
+
     // Register exchange clients as singletons
     builder.Services.AddSingleton<KrakenWebSocketClient>();
     builder.Services.AddSingleton<CoinbaseWebSocketClient>();
+    builder.Services.AddSingleton<BitvvoWebSocketClient>(); // Feature 002 (T031): Bitvavo adapter
 
     // Register services
     builder.Services.AddSingleton<PriceAggregationService>();
     builder.Services.AddSingleton<OpportunityDetectionService>();
     builder.Services.AddSingleton<OpportunityHistory>(sp => new OpportunityHistory(10));
     builder.Services.AddSingleton<SignalRThrottleService>();
+    builder.Services.AddSingleton<ExchangeHealthService>(); // Feature 002 (T033): Health tracking
 
     // Register health checks
     builder.Services.AddHealthChecks()
@@ -59,6 +64,7 @@ try
     // Configure background services
     builder.Services.AddHostedService<ExchangeConnectionService>();
     builder.Services.AddHostedService<OpportunityBroadcastService>();
+    builder.Services.AddHostedService<OpportunityBatchingService>(); // Feature 002 (T032): Batching service
 
     var app = builder.Build();
 

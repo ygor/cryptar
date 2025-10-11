@@ -23,6 +23,54 @@ public class OpportunityDetectionServiceTests
         _loggerMock = new Mock<ILogger<OpportunityDetectionService>>();
     }
 
+    /// <summary>
+    /// Helper method to create a PriceFeed with test data using the new Feature 002 API
+    /// </summary>
+    private static PriceFeed CreateTestFeed(string tradingPair, decimal krakenBid, decimal krakenAsk, decimal coinbaseBid, decimal coinbaseAsk)
+    {
+        var feed = new PriceFeed();
+        var now = DateTimeOffset.UtcNow;
+
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = tradingPair,
+            BidPrice = krakenBid,
+            AskPrice = krakenAsk,
+            Timestamp = now
+        });
+
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Coinbase",
+            TradingPair = tradingPair,
+            BidPrice = coinbaseBid,
+            AskPrice = coinbaseAsk,
+            Timestamp = now
+        });
+
+        return feed;
+    }
+
+    /// <summary>
+    /// Helper method to create a PriceFeed with only Kraken price
+    /// </summary>
+    private static PriceFeed CreateTestFeedKrakenOnly(string tradingPair, decimal krakenBid, decimal krakenAsk)
+    {
+        var feed = new PriceFeed();
+        
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = tradingPair,
+            BidPrice = krakenBid,
+            AskPrice = krakenAsk,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+
+        return feed;
+    }
+
     [Fact]
     public void Constructor_ShouldInitializeService_WithDefaultThreshold()
     {
@@ -39,27 +87,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m,
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m);
 
         // Act
         var opportunity = await service.DetectOpportunityAsync(feed);
@@ -76,27 +104,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m,
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m);
 
         // Act
         var opportunity = await service.DetectOpportunityAsync(feed);
@@ -113,27 +121,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange: Phase 3.7 update - now returns ALL comparisons, even losses
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50050.00m, // 0.09% spread - fees (0.86%) exceed this = Loss
-                AskPrice = 50055.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50050.00m, 50055.00m); // 0.09% spread - fees (0.86%) exceed this = Loss
 
         // Act
         var comparison = await service.DetectOpportunityAsync(feed);
@@ -149,27 +137,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m, // Higher on Kraken
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m, // Lower on Coinbase
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50500.00m, 50505.00m, 50000.00m, 50005.00m); // Kraken higher, Coinbase lower
 
         // Act
         var opportunity = await service.DetectOpportunityAsync(feed);
@@ -185,27 +153,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50200.00m, // 0.39% spread
-                AskPrice = 50205.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50200.00m, 50205.00m); // 0.39% spread
 
         // Act
         var opportunity = await service.DetectOpportunityAsync(feed);
@@ -222,20 +170,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = null, // Missing
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeedKrakenOnly("BTC/EUR", 50000.00m, 50005.00m); // Coinbase missing
 
         // Act
         var opportunity = await service.DetectOpportunityAsync(feed);
@@ -252,27 +187,7 @@ public class OpportunityDetectionServiceTests
         ArbitrageOpportunityDto? emittedOpportunity = null;
         service.OnOpportunityDetected += (opportunity) => { emittedOpportunity = opportunity; };
 
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m,
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m);
 
         // Act
         await service.DetectOpportunityAsync(feed);
@@ -287,27 +202,7 @@ public class OpportunityDetectionServiceTests
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
         var beforeDetection = DateTimeOffset.UtcNow;
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m,
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m);
 
         // Act
         var opportunity = await service.DetectOpportunityAsync(feed);
@@ -321,27 +216,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m,
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m);
 
         // Act
         var opp1 = await service.DetectOpportunityAsync(feed);
@@ -373,27 +248,7 @@ public class OpportunityDetectionServiceTests
         var service = new OpportunityDetectionService(_loggerMock.Object);
         service.SetSpreadThreshold(1.00m); // Higher threshold
 
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50455.00m, // 0.90% spread - profitable (0.04% net) but below 1% threshold
-                AskPrice = 50460.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50455.00m, 50460.00m); // 0.90% spread - profitable (0.04% net) but below 1% threshold
 
         // Act
         var comparison = await service.DetectOpportunityAsync(feed);
@@ -414,27 +269,7 @@ public class OpportunityDetectionServiceTests
         var service = new OpportunityDetectionService(_loggerMock.Object);
         service.SetSpreadThreshold(2.00m); // Set high threshold
         
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m, // 0.99% spread - profitable (0.13% net) but below 2% threshold
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m); // 0.99% spread - profitable (0.13% net) but below 2% threshold
 
         // Act
         var comparison = await service.DetectOpportunityAsync(feed);
@@ -450,27 +285,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m, // 0.99% spread, profitable after fees
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m); // 0.99% spread, profitable after fees
 
         // Act
         var comparison = await service.DetectOpportunityAsync(feed);
@@ -487,27 +302,7 @@ public class OpportunityDetectionServiceTests
         var service = new OpportunityDetectionService(_loggerMock.Object);
         service.SetSpreadThreshold(1.50m);
         
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m, // 0.99% spread - profitable (0.13% net) but below 1.5% threshold
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m); // 0.99% spread - profitable (0.13% net) but below 1.5% threshold
 
         // Act
         var comparison = await service.DetectOpportunityAsync(feed);
@@ -523,27 +318,7 @@ public class OpportunityDetectionServiceTests
     {
         // Arrange
         var service = new OpportunityDetectionService(_loggerMock.Object);
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50025.00m, // 0.04% spread, fees (0.86%) exceed spread
-                AskPrice = 50030.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50025.00m, 50030.00m); // 0.04% spread, fees (0.86%) exceed spread
 
         // Act
         var comparison = await service.DetectOpportunityAsync(feed);
@@ -564,27 +339,7 @@ public class OpportunityDetectionServiceTests
         ArbitrageOpportunityDto? emittedComparison = null;
         service.OnOpportunityDetected += (comparison) => emittedComparison = comparison;
 
-        var feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = new PriceUpdateDto
-            {
-                Exchange = "Kraken",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50000.00m,
-                AskPrice = 50005.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            CoinbasePrice = new PriceUpdateDto
-            {
-                Exchange = "Coinbase",
-                TradingPair = "BTC/EUR",
-                BidPrice = 50500.00m, // 0.99% spread - NonViable (profitable but below 1.5% threshold)
-                AskPrice = 50505.00m,
-                Timestamp = DateTimeOffset.UtcNow
-            },
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m); // 0.99% spread - NonViable (profitable but below 1.5% threshold)
 
         // Act
         var comparison = await service.DetectOpportunityAsync(feed);
@@ -593,6 +348,240 @@ public class OpportunityDetectionServiceTests
         comparison.Should().NotBeNull();
         emittedComparison.Should().NotBeNull("event should emit for all comparisons");
         emittedComparison!.ViabilityStatus.Should().Be(ViabilityStatus.NonViable, "profitable but below threshold");
+    }
+
+    #endregion
+
+    #region Feature 002: Multi-Exchange N×N Opportunity Detection Tests
+
+    [Fact]
+    public async Task DetectOpportunity_ShouldCalculateOpportunity_ForKrakenBitvavoCombo()
+    {
+        // Arrange - Feature 002: Test Kraken↔Bitvavo combination
+        var service = new OpportunityDetectionService(_loggerMock.Object);
+        var feed = new PriceFeed();
+        
+        // Kraken: lower ask
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+        
+        // Bitvavo: higher bid
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Bitvavo",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50450.00m,
+            AskPrice = 50455.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+
+        // Act
+        var opportunity = await service.DetectOpportunityAsync(feed);
+
+        // Assert
+        opportunity.Should().NotBeNull();
+        opportunity!.BuyExchange.Should().Be("Kraken");
+        opportunity.SellExchange.Should().Be("Bitvavo");
+        opportunity.ExchangeCombinationId.Should().Be("Bitvavo↔Kraken", "should be alphabetically sorted");
+        opportunity.SpreadPercent.Should().BeApproximately(0.89m, 0.01m); // (50450 - 50005) / 50005 * 100
+    }
+
+    [Fact]
+    public async Task DetectOpportunity_ShouldCalculateOpportunity_ForCoinbaseBitvavoCombo()
+    {
+        // Arrange - Feature 002: Test Coinbase↔Bitvavo combination
+        var service = new OpportunityDetectionService(_loggerMock.Object);
+        var feed = new PriceFeed();
+        
+        // Coinbase: lower ask
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Coinbase",
+            TradingPair = "ETH/USD",
+            BidPrice = 3000.00m,
+            AskPrice = 3005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+        
+        // Bitvavo: higher bid
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Bitvavo",
+            TradingPair = "ETH/USD",
+            BidPrice = 3045.00m,
+            AskPrice = 3050.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+
+        // Act
+        var opportunity = await service.DetectOpportunityAsync(feed);
+
+        // Assert
+        opportunity.Should().NotBeNull();
+        opportunity!.BuyExchange.Should().Be("Coinbase");
+        opportunity.SellExchange.Should().Be("Bitvavo");
+        opportunity.TradingPair.Should().Be("ETH/USD", "should track trading pair");
+        opportunity.ExchangeCombinationId.Should().Be("Bitvavo↔Coinbase");
+    }
+
+    [Fact]
+    public async Task DetectOpportunity_ShouldSelectBestOpportunity_AcrossAllExchanges()
+    {
+        // Arrange - Feature 002: With 3 exchanges, find best among 3 combinations
+        var service = new OpportunityDetectionService(_loggerMock.Object);
+        var feed = new PriceFeed();
+        
+        // Kraken: medium price
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50100.00m,
+            AskPrice = 50105.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+        
+        // Coinbase: highest price (best to sell here)
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Coinbase",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50500.00m, // Best bid
+            AskPrice = 50505.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+        
+        // Bitvavo: lowest price (best to buy here)
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Bitvavo",
+            TradingPair = "BTC/EUR",
+            BidPrice = 49900.00m,
+            AskPrice = 49905.00m, // Best ask
+            Timestamp = DateTimeOffset.UtcNow
+        });
+
+        // Act
+        var opportunity = await service.DetectOpportunityAsync(feed);
+
+        // Assert - Best opportunity: Buy at Bitvavo (49905), Sell at Coinbase (50500)
+        opportunity.Should().NotBeNull();
+        opportunity!.BuyExchange.Should().Be("Bitvavo", "lowest ask price");
+        opportunity.SellExchange.Should().Be("Coinbase", "highest bid price");
+        opportunity.ExchangeCombinationId.Should().Be("Bitvavo↔Coinbase");
+        opportunity.SpreadPercent.Should().BeApproximately(1.19m, 0.01m); // (50500 - 49905) / 49905 * 100
+    }
+
+    [Fact]
+    public async Task DetectOpportunity_ShouldPopulateExchangeCombinationId_Correctly()
+    {
+        // Arrange - Feature 002: Verify ExchangeCombinationId is always alphabetically sorted
+        var service = new OpportunityDetectionService(_loggerMock.Object);
+        var feed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m);
+
+        // Act
+        var opportunity = await service.DetectOpportunityAsync(feed);
+
+        // Assert
+        opportunity.Should().NotBeNull();
+        opportunity!.ExchangeCombinationId.Should().NotBeNullOrEmpty();
+        
+        // Should be alphabetically sorted regardless of buy/sell direction
+        var parts = opportunity.ExchangeCombinationId.Split('↔');
+        parts.Should().HaveCount(2);
+        string.Compare(parts[0], parts[1], StringComparison.Ordinal).Should().BeLessThan(0, "should be alphabetically sorted");
+    }
+
+    [Fact]
+    public async Task DetectOpportunity_ShouldReturnNull_WhenOnlyOneExchangeHasPrices()
+    {
+        // Arrange - Feature 002: Need at least 2 exchanges for opportunity
+        var service = new OpportunityDetectionService(_loggerMock.Object);
+        var feed = new PriceFeed();
+        
+        // Only Bitvavo has prices
+        feed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Bitvavo",
+            TradingPair = "BTC/EUR",
+            BidPrice = 50000.00m,
+            AskPrice = 50005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+
+        // Act
+        var opportunity = await service.DetectOpportunityAsync(feed);
+
+        // Assert
+        opportunity.Should().BeNull("need at least 2 exchanges for arbitrage");
+    }
+
+    [Fact]
+    public async Task DetectOpportunity_ShouldHandleMultipleTradingPairs()
+    {
+        // Arrange - Feature 002: Verify each pair is processed independently
+        var service = new OpportunityDetectionService(_loggerMock.Object);
+        
+        // Feed with BTC/EUR
+        var btcFeed = CreateTestFeed("BTC/EUR", 50000.00m, 50005.00m, 50500.00m, 50505.00m);
+        
+        // Feed with ETH/USD (will be tested separately)
+        var ethFeed = new PriceFeed();
+        ethFeed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Kraken",
+            TradingPair = "ETH/USD",
+            BidPrice = 3000.00m,
+            AskPrice = 3005.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+        ethFeed.UpdatePrice(new PriceUpdateDto
+        {
+            Exchange = "Coinbase",
+            TradingPair = "ETH/USD",
+            BidPrice = 3050.00m,
+            AskPrice = 3055.00m,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+
+        // Act
+        var btcOpp = await service.DetectOpportunityAsync(btcFeed);
+        var ethOpp = await service.DetectOpportunityAsync(ethFeed);
+
+        // Assert - Both pairs should have independent opportunities
+        btcOpp.Should().NotBeNull();
+        btcOpp!.TradingPair.Should().Be("BTC/EUR");
+        
+        ethOpp.Should().NotBeNull();
+        ethOpp!.TradingPair.Should().Be("ETH/USD");
+    }
+
+    [Fact]
+    public async Task DetectOpportunity_ShouldCalculateViabilityStatus_ForAllCombinations()
+    {
+        // Arrange - Feature 002: Viability status applies to best opportunity found
+        var service = new OpportunityDetectionService(_loggerMock.Object);
+        service.SetSpreadThreshold(0.50m); // 0.5% threshold
+        
+        var feed = new PriceFeed();
+        
+        // Kraken↔Coinbase: 0.99% spread (Viable)
+        feed.UpdatePrice(new PriceUpdateDto { Exchange = "Kraken", TradingPair = "BTC/EUR", BidPrice = 50000.00m, AskPrice = 50005.00m, Timestamp = DateTimeOffset.UtcNow });
+        feed.UpdatePrice(new PriceUpdateDto { Exchange = "Coinbase", TradingPair = "BTC/EUR", BidPrice = 50500.00m, AskPrice = 50505.00m, Timestamp = DateTimeOffset.UtcNow });
+
+        // Act
+        var opportunity = await service.DetectOpportunityAsync(feed);
+
+        // Assert
+        opportunity.Should().NotBeNull();
+        opportunity!.SpreadPercent.Should().BeApproximately(0.99m, 0.01m);
+        opportunity.ViabilityStatus.Should().Be(ViabilityStatus.Viable, "spread above 0.5% threshold and profitable");
     }
 
     #endregion

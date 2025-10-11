@@ -42,13 +42,9 @@ public class PriceProcessingBenchmarks
             Timestamp = DateTimeOffset.UtcNow
         };
 
-        _feed = new PriceFeed
-        {
-            TradingPair = "BTC/EUR",
-            KrakenPrice = _krakenUpdate,
-            CoinbasePrice = _coinbaseUpdate,
-            LastUpdate = DateTimeOffset.UtcNow
-        };
+        _feed = new PriceFeed();
+        _feed.UpdatePrice(_krakenUpdate);
+        _feed.UpdatePrice(_coinbaseUpdate);
     }
 
     [Benchmark]

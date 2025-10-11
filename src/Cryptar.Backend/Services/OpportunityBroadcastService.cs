@@ -48,9 +48,9 @@ public class OpportunityBroadcastService : BackgroundService
             _opportunityDetection.SetSpreadThreshold(_settings.SpreadThresholdPercent);
 
             // Wire up price feed updates to opportunity detection AND price broadcasts
-            _priceAggregation.OnPriceFeedUpdated += async (feed) =>
+            _priceAggregation.OnPriceFeedUpdated += async (feed, tradingPair) =>
             {
-                _logger.LogDebug("📢 PriceFeedUpdated event received for {TradingPair}", feed.TradingPair);
+                _logger.LogDebug("📢 PriceFeedUpdated event received for {TradingPair}", tradingPair);
                 
                 // Broadcast price updates (with throttling)
                 if (feed.KrakenPrice != null && _throttleService.TryAcquire("PriceUpdate"))

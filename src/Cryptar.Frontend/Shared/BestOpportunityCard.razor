@@ -1,0 +1,131 @@
+@*
+Feature 002 (Phase 4 - T044): Best Opportunity Card
+Large highlighted card for displaying the best arbitrage opportunity
+*@
+@using Cryptar.Shared.DTOs
+
+@if (Opportunity != null)
+{
+    <div class="best-opportunity-card">
+        <!-- Header with Trading Pair and Exchange Combination -->
+        <div class="card-header">
+            <div class="trading-info">
+                <h3 class="trading-pair">@Opportunity.TradingPair</h3>
+                <span class="exchange-combo">@Opportunity.ExchangeCombinationId</span>
+            </div>
+            <div class="viability-badge @GetViabilityClass(Opportunity.ViabilityStatus)">
+                @GetViabilityLabel(Opportunity.ViabilityStatus)
+            </div>
+        </div>
+
+        <!-- Main Metrics -->
+        <div class="metrics-grid">
+            <!-- Spread -->
+            <div class="metric">
+                <span class="metric-label">Gross Spread</span>
+                <span class="metric-value">@Opportunity.SpreadPercent.ToString("F2")%</span>
+            </div>
+
+            <!-- Net Profit -->
+            <div class="metric primary-metric">
+                <span class="metric-label">Net Profit</span>
+                <span class="metric-value large @GetProfitColorClass(Opportunity.EstimatedProfitPercent)">
+                    @Opportunity.EstimatedProfitPercent.ToString("F2")%
+                </span>
+            </div>
+
+            <!-- Profit per BTC -->
+            <div class="metric">
+                <span class="metric-label">Profit/BTC</span>
+                <span class="metric-value @GetProfitColorClass(Opportunity.ProfitPerBtc)">
+                    €@Opportunity.ProfitPerBtc.ToString("N2")
+                </span>
+            </div>
+        </div>
+
+        <!-- Trade Details -->
+        <div class="trade-details">
+            <div class="trade-action buy">
+                <span class="action-label">Buy</span>
+                <span class="exchange-name">@Opportunity.BuyExchange</span>
+                <span class="price">€@Opportunity.BuyPrice.ToString("N2")</span>
+            </div>
+
+            <div class="trade-arrow">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                </svg>
+            </div>
+
+            <div class="trade-action sell">
+                <span class="action-label">Sell</span>
+                <span class="exchange-name">@Opportunity.SellExchange</span>
+                <span class="price">€@Opportunity.SellPrice.ToString("N2")</span>
+            </div>
+        </div>
+
+        <!-- Footer with Timestamp -->
+        <div class="card-footer">
+            <span class="timestamp">Detected @GetRelativeTime(Opportunity.DetectedAt)</span>
+            <span class="total-fees">Total Fees: €@((Opportunity.BuyFeeAmount + Opportunity.SellFeeAmount).ToString("N2"))</span>
+        </div>
+    </div>
+}
+else
+{
+    <div class="best-opportunity-card empty">
+        <div class="empty-state">
+            <svg class="empty-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+            </svg>
+            <p class="empty-text">No opportunities available</p>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public ArbitrageOpportunityDto? Opportunity { get; set; }
+
+    private string GetViabilityClass(ViabilityStatus status)
+    {
+        return status switch
+        {
+            ViabilityStatus.Viable => "viable",
+            ViabilityStatus.NonViable => "non-viable",
+            ViabilityStatus.Loss => "loss",
+            _ => ""
+        };
+    }
+
+    private string GetViabilityLabel(ViabilityStatus status)
+    {
+        return status switch
+        {
+            ViabilityStatus.Viable => "Viable",
+            ViabilityStatus.NonViable => "Non-Viable",
+            ViabilityStatus.Loss => "Loss",
+            _ => "Unknown"
+        };
+    }
+
+    private string GetProfitColorClass(decimal value)
+    {
+        if (value > 0) return "profit-positive";
+        if (value < 0) return "profit-negative";
+        return "profit-neutral";
+    }
+
+    private string GetRelativeTime(DateTimeOffset timestamp)
+    {
+        var elapsed = DateTimeOffset.UtcNow - timestamp;
+        
+        if (elapsed.TotalSeconds < 5) return "just now";
+        if (elapsed.TotalSeconds < 60) return $"{(int)elapsed.TotalSeconds}s ago";
+        if (elapsed.TotalMinutes < 60) return $"{(int)elapsed.TotalMinutes}m ago";
+        if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
+        
+        return timestamp.ToString("MMM d, h:mm tt");
+    }
+}
+

@@ -20,6 +20,13 @@ public class ExchangeFees
         TakerFeePercent = 0.60m
     };
 
+    public static readonly ExchangeFees Bitvavo = new()
+    {
+        Exchange = "Bitvavo",
+        MakerFeePercent = 0.15m,
+        TakerFeePercent = 0.25m
+    };
+
     public decimal CalculateTakerFee(decimal tradeAmount)
     {
         return tradeAmount * (TakerFeePercent / 100m);

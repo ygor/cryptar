@@ -16,6 +16,9 @@ builder.Services.AddScoped(sp => new HttpClient
 // Register SignalR Hub Connection
 builder.Services.AddScoped<ArbitrageHubConnection>();
 
+// Feature 002 (Phase 4): Register view state service
+builder.Services.AddScoped<ViewStateService>();
+
 // Configure Logging
 builder.Logging.SetMinimumLevel(LogLevel.Information);
 builder.Logging.AddFilter("Microsoft.AspNetCore.SignalR", LogLevel.Information);

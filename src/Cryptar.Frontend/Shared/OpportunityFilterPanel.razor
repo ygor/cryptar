@@ -1,0 +1,243 @@
+@*
+Feature 002 (Phase 4 - T047): Opportunity Filter Component
+Multi-select dropdowns for pairs, exchanges, viability, profit threshold slider, sorting
+*@
+@using Cryptar.Frontend.Models
+@using Cryptar.Frontend.Services
+@using Cryptar.Shared.DTOs
+@inject ViewStateService ViewStateService
+
+<div class="opportunity-filter @(isExpanded ? "expanded" : "collapsed")">
+    
+    <!-- Filter Header -->
+    <div class="filter-header" @onclick="ToggleExpanded">
+        <div class="filter-title-section">
+            <h3 class="filter-title">Filters</h3>
+            @if (currentFilter.ActiveFilterCount() > 0)
+            {
+                <span class="filter-badge">@currentFilter.ActiveFilterCount()</span>
+            }
+        </div>
+        <button class="expand-toggle" aria-label="Toggle Filters">
+            <svg class="expand-icon @(isExpanded ? "expanded" : "")" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+            </svg>
+        </button>
+    </div>
+
+    <!-- Filter Body (collapsible) -->
+    @if (isExpanded)
+    {
+        <div class="filter-body">
+            
+            <!-- Trading Pairs Multi-Select -->
+            <div class="filter-group">
+                <label class="filter-label">Trading Pairs</label>
+                <select class="filter-select" multiple size="4" @onchange="OnPairsChanged">
+                    <option value="BTC/EUR" selected="@selectedPairs.Contains("BTC/EUR")">BTC/EUR</option>
+                    <option value="ETH/EUR" selected="@selectedPairs.Contains("ETH/EUR")">ETH/EUR</option>
+                    <option value="BTC/USD" selected="@selectedPairs.Contains("BTC/USD")">BTC/USD</option>
+                    <option value="ETH/USD" selected="@selectedPairs.Contains("ETH/USD")">ETH/USD</option>
+                </select>
+            </div>
+
+            <!-- Exchange Combinations Multi-Select -->
+            <div class="filter-group">
+                <label class="filter-label">Exchange Combinations</label>
+                <select class="filter-select" multiple size="3" @onchange="OnExchangesChanged">
+                    <option value="Bitvavo↔Coinbase" selected="@selectedExchanges.Contains("Bitvavo↔Coinbase")">Bitvavo ↔ Coinbase</option>
+                    <option value="Bitvavo↔Kraken" selected="@selectedExchanges.Contains("Bitvavo↔Kraken")">Bitvavo ↔ Kraken</option>
+                    <option value="Coinbase↔Kraken" selected="@selectedExchanges.Contains("Coinbase↔Kraken")">Coinbase ↔ Kraken</option>
+                </select>
+            </div>
+
+            <!-- Viability Status Multi-Select -->
+            <div class="filter-group">
+                <label class="filter-label">Viability Status</label>
+                <select class="filter-select" multiple size="3" @onchange="OnStatusesChanged">
+                    <option value="Viable" selected="@selectedStatuses.Contains(ViabilityStatus.Viable)">Viable</option>
+                    <option value="NonViable" selected="@selectedStatuses.Contains(ViabilityStatus.NonViable)">Non-Viable</option>
+                    <option value="Loss" selected="@selectedStatuses.Contains(ViabilityStatus.Loss)">Loss</option>
+                </select>
+            </div>
+
+            <!-- Minimum Profit Threshold Slider -->
+            <div class="filter-group">
+                <label class="filter-label">
+                    Min Profit Threshold: <span class="filter-value">@profitThreshold.ToString("F2")%</span>
+                </label>
+                <input 
+                    type="range" 
+                    class="filter-slider" 
+                    min="0" 
+                    max="5" 
+                    step="0.1" 
+                    value="@profitThreshold" 
+                    @oninput="OnProfitThresholdChanged" />
+            </div>
+
+            <!-- Sorting -->
+            <div class="filter-group">
+                <label class="filter-label">Sort By</label>
+                <div class="sort-controls">
+                    <select class="filter-select" @onchange="OnSortByChanged">
+                        <option value="NetProfit" selected="@(sortBy == "NetProfit")">Net Profit %</option>
+                        <option value="Timestamp" selected="@(sortBy == "Timestamp")">Timestamp</option>
+                        <option value="Spread" selected="@(sortBy == "Spread")">Spread %</option>
+                        <option value="AbsoluteProfit" selected="@(sortBy == "AbsoluteProfit")">Absolute Profit (EUR)</option>
+                    </select>
+                    <button class="sort-direction-btn" @onclick="ToggleSortDirection" aria-label="Toggle Sort Direction">
+                        @if (sortDirection == "Desc")
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h14.25M3 9h9.75M3 13.5h9.75m4.5-4.5v12m0 0l-3.75-3.75M17.25 21L21 17.25" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h14.25M3 9h9.75M3 13.5h5.25m5.25-.75L17.25 9m0 0L21 12.75M17.25 9v12" />
+                            </svg>
+                        }
+                    </button>
+                </div>
+            </div>
+
+            <!-- Clear Filters Button -->
+            <div class="filter-actions">
+                <button class="clear-btn" @onclick="ClearAllFilters">
+                    <svg class="btn-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                    Clear All Filters
+                </button>
+            </div>
+
+        </div>
+    }
+</div>
+
+@code {
+    private bool isExpanded = false;
+    private OpportunityFilter currentFilter = new();
+
+    // Local state for UI controls
+    private HashSet<string> selectedPairs = new();
+    private HashSet<string> selectedExchanges = new();
+    private HashSet<ViabilityStatus> selectedStatuses = new();
+    private decimal profitThreshold = 0m;
+    private string sortBy = "NetProfit";
+    private string sortDirection = "Desc";
+
+    protected override void OnInitialized()
+    {
+        // Initialize from current view state
+        currentFilter = ViewStateService.CurrentState.Filters;
+        SyncLocalState();
+
+        // Subscribe to state changes
+        ViewStateService.OnStateChanged += OnViewStateChanged;
+    }
+
+    private void SyncLocalState()
+    {
+        selectedPairs = new HashSet<string>(currentFilter.SelectedPairs);
+        selectedExchanges = new HashSet<string>(currentFilter.SelectedExchangeCombinations);
+        selectedStatuses = new HashSet<ViabilityStatus>(currentFilter.SelectedStatuses);
+        profitThreshold = currentFilter.MinProfitThreshold;
+        sortBy = currentFilter.SortBy;
+        sortDirection = currentFilter.SortDirection;
+    }
+
+    private void OnViewStateChanged(ViewState state)
+    {
+        currentFilter = state.Filters;
+        SyncLocalState();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleExpanded()
+    {
+        isExpanded = !isExpanded;
+    }
+
+    private void OnPairsChanged(ChangeEventArgs e)
+    {
+        if (e.Value is string[] selected)
+        {
+            selectedPairs = new HashSet<string>(selected);
+            ApplyFilters();
+        }
+    }
+
+    private void OnExchangesChanged(ChangeEventArgs e)
+    {
+        if (e.Value is string[] selected)
+        {
+            selectedExchanges = new HashSet<string>(selected);
+            ApplyFilters();
+        }
+    }
+
+    private void OnStatusesChanged(ChangeEventArgs e)
+    {
+        if (e.Value is string[] selected)
+        {
+            selectedStatuses = new HashSet<ViabilityStatus>(
+                selected.Select(s => Enum.Parse<ViabilityStatus>(s))
+            );
+            ApplyFilters();
+        }
+    }
+
+    private void OnProfitThresholdChanged(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), out var threshold))
+        {
+            profitThreshold = threshold;
+            ApplyFilters();
+        }
+    }
+
+    private void OnSortByChanged(ChangeEventArgs e)
+    {
+        sortBy = e.Value?.ToString() ?? "NetProfit";
+        ViewStateService.SetSorting(sortBy, sortDirection);
+    }
+
+    private void ToggleSortDirection()
+    {
+        sortDirection = sortDirection == "Desc" ? "Asc" : "Desc";
+        ViewStateService.SetSorting(sortBy, sortDirection);
+    }
+
+    private void ApplyFilters()
+    {
+        var newFilter = currentFilter
+            .WithPairs(selectedPairs)
+            .WithExchangeCombinations(selectedExchanges)
+            .WithStatuses(selectedStatuses)
+            .WithProfitThreshold(profitThreshold)
+            .WithSorting(sortBy, sortDirection);
+
+        ViewStateService.ApplyFilters(newFilter);
+    }
+
+    private void ClearAllFilters()
+    {
+        selectedPairs.Clear();
+        selectedExchanges.Clear();
+        selectedStatuses.Clear();
+        profitThreshold = 0m;
+        sortBy = "NetProfit";
+        sortDirection = "Desc";
+
+        ViewStateService.ApplyFilters(new OpportunityFilter());
+    }
+
+    public void Dispose()
+    {
+        ViewStateService.OnStateChanged -= OnViewStateChanged;
+    }
+}
+

@@ -1,12 +1,27 @@
+@*
+Feature 002 (Phase 4 - T051-T055): OpportunityHistory with filtering, sorting, and pagination
+*@
+@using Cryptar.Frontend.Models
+@using Cryptar.Frontend.Services
 @using Cryptar.Shared.DTOs
+@inject ViewStateService ViewStateService
 
-@if (Opportunities == null || !Opportunities.Any())
+@if (filteredOpportunities == null || !filteredOpportunities.Any())
 {
     <div class="p-12 text-center">
         <svg class="w-12 h-12 text-dark-600 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
         </svg>
-        <p class="text-dark-500 text-sm">No price comparisons yet</p>
+        <p class="text-dark-500 text-sm">
+            @if (Opportunities.Any())
+            {
+                <text>No opportunities match filters</text>
+            }
+            else
+            {
+                <text>No price comparisons yet</text>
+            }
+        </p>
     </div>
 }
 else
@@ -18,6 +33,14 @@ else
                 <tr>
                     <th class="px-6 py-3 text-left">
                         <span class="data-label">Time</span>
+                    </th>
+                    <!-- T054: Trading Pair column -->
+                    <th class="px-6 py-3 text-left">
+                        <span class="data-label">Pair</span>
+                    </th>
+                    <!-- T054: Exchange Combination column -->
+                    <th class="px-6 py-3 text-left">
+                        <span class="data-label">Exchange</span>
                     </th>
                     <th class="px-6 py-3 text-left">
                         <span class="data-label">Status</span>
@@ -43,7 +66,7 @@ else
                 </tr>
             </thead>
             <tbody class="divide-y divide-surface-border">
-                @foreach (var (opportunity, index) in Opportunities.Select((o, i) => (o, i)))
+                @foreach (var (opportunity, index) in paginatedOpportunities.Select((o, i) => (o, i)))
                 {
                     <tr class="@GetRowClass(opportunity, index) transition-colors duration-150 hover:bg-surface-overlay group">
                         
@@ -51,6 +74,20 @@ else
                         <td class="px-6 py-3">
                             <span class="text-xs @GetTimestampClass(opportunity.ViabilityStatus) font-mono tabular">
                                 @opportunity.DetectedAt.ToString("HH:mm:ss")
+                            </span>
+                        </td>
+
+                        <!-- T054: Trading Pair -->
+                        <td class="px-6 py-3">
+                            <span class="text-xs font-mono text-accent-400 font-semibold">
+                                @opportunity.TradingPair
+                            </span>
+                        </td>
+
+                        <!-- T054: Exchange Combination -->
+                        <td class="px-6 py-3">
+                            <span class="text-xs text-dark-300 font-medium">
+                                @opportunity.ExchangeCombinationId
                             </span>
                         </td>
 
@@ -64,8 +101,8 @@ else
                         <!-- Direction -->
                         <td class="px-6 py-3">
                             <div class="flex items-center space-x-2">
-                                <span class="badge @(opportunity.BuyFrom == "Kraken" ? "badge-info" : "badge-success") whitespace-nowrap">
-                                    @GetShortExchange(opportunity.BuyFrom) → @GetShortExchange(opportunity.SellTo)
+                                <span class="badge @(opportunity.BuyExchange == "Kraken" ? "badge-info" : "badge-success") whitespace-nowrap">
+                                    @GetShortExchange(opportunity.BuyExchange) → @GetShortExchange(opportunity.SellExchange)
                                 </span>
                             </div>
                         </td>
@@ -84,21 +121,21 @@ else
                             </span>
                         </td>
 
-                        <!-- Gross Spread % (Phase 3.10: Value-based color, not viability-based) -->
+                        <!-- Gross Spread % -->
                         <td class="px-6 py-3 text-right">
-                            <span class="data-value @GetSpreadClass(opportunity.GrossProfitPercent)">
-                                @opportunity.GrossProfitPercent.ToString("F2")%
+                            <span class="data-value @GetSpreadClass(opportunity.SpreadPercent)">
+                                @opportunity.SpreadPercent.ToString("F2")%
                             </span>
                         </td>
 
-                        <!-- Net Profit % (Phase 3.9: Reverted to percentage) -->
+                        <!-- Net Profit % -->
                         <td class="px-6 py-3 text-right">
                             <span class="data-value @GetValueClass(opportunity.ViabilityStatus) font-semibold">
-                                @opportunity.NetProfitPercent.ToString("F2")%
+                                @opportunity.EstimatedProfitPercent.ToString("F2")%
                             </span>
                         </td>
 
-                        <!-- Profit Per BTC (Phase 3.9: EUR value in final column) -->
+                        <!-- Profit Per BTC -->
                         <td class="px-6 py-3 text-right">
                             <span class="data-value @GetValueClass(opportunity.ViabilityStatus) font-medium">
                                 €@opportunity.ProfitPerBtc.ToString("N2")
@@ -110,8 +147,37 @@ else
         </table>
     </div>
 
+    <!-- T053: Pagination Controls -->
+    @if (totalPages > 1)
+    {
+        <div class="px-6 py-4 bg-surface-overlay/30 border-t border-surface-border">
+            <div class="flex items-center justify-between">
+                <div class="text-sm text-dark-400">
+                    Showing @((currentPage - 1) * pageSize + 1) to @Math.Min(currentPage * pageSize, filteredOpportunities.Count) of @filteredOpportunities.Count
+                </div>
+                <div class="flex items-center gap-2">
+                    <button 
+                        class="pagination-btn" 
+                        @onclick="PreviousPage" 
+                        disabled="@(currentPage == 1)">
+                        Previous
+                    </button>
+                    <span class="text-sm text-dark-400">
+                        Page @currentPage of @totalPages
+                    </span>
+                    <button 
+                        class="pagination-btn" 
+                        @onclick="NextPage" 
+                        disabled="@(currentPage == totalPages)">
+                        Next
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
     <!-- Summary Stats -->
-    @if (Opportunities.Any())
+    @if (filteredOpportunities.Any())
     {
         <div class="px-6 py-4 bg-surface-overlay/30 border-t border-surface-border">
             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -119,7 +185,7 @@ else
                 <div class="flex flex-col">
                     <span class="text-xs text-dark-500 mb-1">Total Opportunities</span>
                     <span class="text-lg font-mono font-semibold text-dark-100 tabular">
-                        @Opportunities.Count
+                        @filteredOpportunities.Count
                     </span>
                 </div>
 
@@ -152,9 +218,92 @@ else
     [Parameter]
     public List<ArbitrageOpportunityDto> Opportunities { get; set; } = new();
 
+    private List<ArbitrageOpportunityDto> filteredOpportunities = new();
+    private List<ArbitrageOpportunityDto> paginatedOpportunities = new();
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private int totalPages = 1;
+
+    protected override void OnInitialized()
+    {
+        ViewStateService.OnStateChanged += OnViewStateChanged;
+        ApplyFiltersAndSort();
+    }
+
+    protected override void OnParametersSet()
+    {
+        ApplyFiltersAndSort();
+    }
+
+    private void OnViewStateChanged(ViewState state)
+    {
+        ApplyFiltersAndSort();
+        InvokeAsync(StateHasChanged);
+    }
+
+    // T051: Apply filters, T052: Apply sorting, T053: Apply pagination
+    private void ApplyFiltersAndSort()
+    {
+        var filter = ViewStateService.CurrentState.Filters;
+        currentPage = ViewStateService.CurrentState.PageNumber;
+        pageSize = ViewStateService.CurrentState.PageSize;
+
+        // T051: Filter opportunities
+        filteredOpportunities = Opportunities
+            .Where(o => filter.Matches(o))
+            .ToList();
+
+        // T052: Sort opportunities
+        filteredOpportunities = SortOpportunities(filteredOpportunities, filter.SortBy, filter.SortDirection).ToList();
+
+        // T053: Calculate pagination
+        totalPages = (int)Math.Ceiling((double)filteredOpportunities.Count / pageSize);
+        if (currentPage > totalPages) currentPage = Math.Max(1, totalPages);
+
+        paginatedOpportunities = filteredOpportunities
+            .Skip((currentPage - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+    }
+
+    // T052: Sorting logic
+    private IEnumerable<ArbitrageOpportunityDto> SortOpportunities(
+        List<ArbitrageOpportunityDto> opportunities,
+        string sortBy,
+        string sortDirection)
+    {
+        var sorted = sortBy switch
+        {
+            "NetProfit" => opportunities.OrderBy(o => o.EstimatedProfitPercent),
+            "Timestamp" => opportunities.OrderBy(o => o.DetectedAt),
+            "Spread" => opportunities.OrderBy(o => o.SpreadPercent),
+            "AbsoluteProfit" => opportunities.OrderBy(o => o.ProfitPerBtc),
+            _ => opportunities.OrderBy(o => o.EstimatedProfitPercent)
+        };
+
+        return sortDirection == "Asc" ? sorted : sorted.Reverse();
+    }
+
+    // T053: Pagination controls
+    private void PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            ViewStateService.SetPagination(currentPage - 1);
+        }
+    }
+
+    private void NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            ViewStateService.SetPagination(currentPage + 1);
+        }
+    }
+
+    // Existing styling methods
     private string GetRowClass(ArbitrageOpportunityDto opportunity, int index)
     {
-        // Phase 3.7: Highlight most recent + subtle background based on viability
         var baseClass = index == 0 ? "bg-accent-500/5" : "";
         
         return opportunity.ViabilityStatus switch
@@ -166,19 +315,17 @@ else
         };
     }
 
-    // Phase 3.7: Three-tier color coding based on viability status
     private string GetValueClass(ViabilityStatus status)
     {
         return status switch
         {
-            ViabilityStatus.Viable => "text-profit",        // Green: actionable opportunity
-            ViabilityStatus.NonViable => "text-dark-400",   // Gray: below threshold
-            ViabilityStatus.Loss => "text-loss",            // Red: would result in loss
+            ViabilityStatus.Viable => "text-profit",
+            ViabilityStatus.NonViable => "text-dark-400",
+            ViabilityStatus.Loss => "text-loss",
             _ => "text-dark-400"
         };
     }
 
-    // Phase 3.10: Value-based color coding (for spread percentages)
     private string GetSpreadClass(decimal value)
     {
         if (value > 0) return "text-profit";
@@ -236,14 +383,15 @@ else
         {
             "Kraken" => "KRK",
             "Coinbase" => "CBP",
+            "Bitvavo" => "BTV",
             _ => exchange.Substring(0, Math.Min(3, exchange.Length)).ToUpper()
         };
     }
 
     private decimal GetAverageNetProfit()
     {
-        if (!Opportunities.Any()) return 0;
-        return Opportunities.Average(o => o.NetProfitPercent);
+        if (!filteredOpportunities.Any()) return 0;
+        return filteredOpportunities.Average(o => o.EstimatedProfitPercent);
     }
 
     private string GetAverageProfitClass()
@@ -256,8 +404,8 @@ else
 
     private decimal GetBestNetProfit()
     {
-        if (!Opportunities.Any()) return 0;
-        return Opportunities.Max(o => o.NetProfitPercent);
+        if (!filteredOpportunities.Any()) return 0;
+        return filteredOpportunities.Max(o => o.EstimatedProfitPercent);
     }
 
     private string GetBestProfitClass()
@@ -270,7 +418,7 @@ else
 
     private decimal GetTotalPotentialProfit()
     {
-        return Opportunities.Sum(o => o.ProfitPerBtc);
+        return filteredOpportunities.Sum(o => o.ProfitPerBtc);
     }
 
     private string GetTotalProfitClass()
@@ -280,5 +428,9 @@ else
         if (total < 0) return "text-loss";
         return "text-dark-400";
     }
-}
 
+    public void Dispose()
+    {
+        ViewStateService.OnStateChanged -= OnViewStateChanged;
+    }
+}

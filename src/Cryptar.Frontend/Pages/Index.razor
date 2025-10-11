@@ -1,7 +1,9 @@
 @page "/"
+@using Cryptar.Frontend.Models
 @using Cryptar.Frontend.Services
 @using Cryptar.Shared.DTOs
 @inject ArbitrageHubConnection HubConnection
+@inject ViewStateService ViewStateService
 
 <PageTitle>Cryptar - Real-Time Arbitrage Monitor</PageTitle>
 
@@ -42,36 +44,33 @@
 
 <div class="max-w-screen-2xl mx-auto px-6 py-6 space-y-6">
     
-    <!-- Current Opportunity - Hero Section -->
-    @if (currentOpportunity != null)
+    <!-- Feature 002 (Phase 4 - T043): View Selector -->
+    <ViewSelector />
+    
+    <!-- Feature 002 (Phase 4 - T050): Opportunity Filter -->
+    <OpportunityFilterPanel />
+    
+    <!-- Feature 002 (Phase 4 - T046): Best Opportunity (when "Best" view is active) -->
+    @if (ViewStateService.CurrentState.ActiveView == "Best")
+    {
+        <div class="mb-6">
+            <h2 class="text-xl font-bold text-slate-100 mb-4">Best Opportunity</h2>
+            <BestOpportunityCard Opportunity="@currentOpportunity" />
+        </div>
+    }
+
+    <!-- Original Current Opportunity (shown for other views) -->
+    @if (ViewStateService.CurrentState.ActiveView != "Best" && currentOpportunity != null)
     {
         <div class="card hover-lift">
             <div class="panel-header">
                 <h2 class="panel-title">Current Opportunity</h2>
-                <div class="badge @(currentOpportunity.NetProfitPercent > 0 ? "badge-success" : "badge-danger")">
-                    @currentOpportunity.NetProfitPercent.ToString("F2")% Net Profit
+                <div class="badge @(currentOpportunity.EstimatedProfitPercent > 0 ? "badge-success" : "badge-danger")">
+                    @currentOpportunity.EstimatedProfitPercent.ToString("F2")% Net Profit
                 </div>
             </div>
             <div class="p-6">
                 <OpportunityCard Opportunity="@currentOpportunity" IsHighlighted="true" />
-            </div>
-        </div>
-    }
-    else
-    {
-        <div class="card">
-            <div class="panel-header">
-                <h2 class="panel-title">Waiting for Opportunities</h2>
-            </div>
-            <div class="p-8 text-center">
-                <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-surface-overlay mb-4">
-                    <svg class="w-8 h-8 text-accent-500 animate-pulse-subtle" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                </div>
-                <p class="text-dark-400 text-sm">
-                    Monitoring Kraken and Coinbase for arbitrage opportunities...
-                </p>
             </div>
         </div>
     }
@@ -158,7 +157,15 @@
         HubConnection.OnConnectionStatusReceived += HandleConnectionStatus;
         HubConnection.OnOpportunityHistoryReceived += HandleOpportunityHistory;
 
+        // Feature 002 (Phase 4): Subscribe to view state changes
+        ViewStateService.OnStateChanged += OnViewStateChanged;
+
         await HubConnection.StartAsync();
+    }
+
+    private void OnViewStateChanged(ViewState state)
+    {
+        InvokeAsync(StateHasChanged);
     }
 
     private void HandleOpportunity(ArbitrageOpportunityDto opportunity)
@@ -210,5 +217,7 @@
         HubConnection.OnPriceUpdateReceived -= HandlePriceUpdate;
         HubConnection.OnConnectionStatusReceived -= HandleConnectionStatus;
         HubConnection.OnOpportunityHistoryReceived -= HandleOpportunityHistory;
+        ViewStateService.OnStateChanged -= OnViewStateChanged;
     }
 }
+

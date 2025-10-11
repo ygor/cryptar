@@ -1,23 +1,30 @@
 namespace Cryptar.Backend.Services;
 
-using System.Collections.Concurrent;
 using Cryptar.Backend.Models;
 using Cryptar.Shared.DTOs;
 using Microsoft.Extensions.Logging;
 
+/// <summary>
+/// Aggregates price updates from multiple exchanges for multiple trading pairs.
+/// Refactored for Feature 002 to support N exchanges × M trading pairs.
+/// </summary>
 public class PriceAggregationService
 {
     private readonly ILogger<PriceAggregationService> _logger;
-    private readonly ConcurrentDictionary<string, PriceFeed> _priceFeeds = new();
+    private readonly PriceFeed _globalFeed = new();
     private readonly TimeSpan _stalenessThreshold = TimeSpan.FromSeconds(5);
 
-    public event Action<PriceFeed>? OnPriceFeedUpdated;
+    public event Action<PriceFeed, string>? OnPriceFeedUpdated; // (feed, tradingPair)
 
     public PriceAggregationService(ILogger<PriceAggregationService> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
+    /// <summary>
+    /// Updates the global price feed with a new price from an exchange.
+    /// Feature 002: Now uses (exchange, pair) key instead of per-pair feeds.
+    /// </summary>
     public async Task UpdatePriceAsync(PriceUpdateDto priceUpdate)
     {
         _logger.LogInformation("📥 Received price update from {Exchange}: {TradingPair} Bid={Bid} Ask={Ask}",
@@ -26,55 +33,76 @@ public class PriceAggregationService
         // Validate price update
         if (!priceUpdate.IsValid())
         {
-            _logger.LogWarning("❌ Invalid price update received from {Exchange}", priceUpdate.Exchange);
+            _logger.LogWarning("❌ Invalid price update received from {Exchange} for {TradingPair}",
+                priceUpdate.Exchange, priceUpdate.TradingPair);
             return;
         }
 
-        // Check for staleness
+        // Check for staleness (backend-side check)
         if (priceUpdate.IsStale(DateTimeOffset.UtcNow))
         {
-            _logger.LogWarning("⏱️ Stale price update rejected from {Exchange} (age: {Age}s)",
+            _logger.LogWarning("⏱️ Stale price update rejected from {Exchange} for {TradingPair} (age: {Age}s)",
                 priceUpdate.Exchange,
+                priceUpdate.TradingPair,
                 (DateTimeOffset.UtcNow - priceUpdate.Timestamp).TotalSeconds);
             return;
         }
 
-        // Get or create price feed
-        var feed = _priceFeeds.GetOrAdd(priceUpdate.TradingPair, _ => new PriceFeed
-        {
-            TradingPair = priceUpdate.TradingPair
-        });
+        // Update price in global feed using (exchange, pair) key
+        _globalFeed.UpdatePrice(priceUpdate);
 
-        // Update price based on exchange
-        if (priceUpdate.Exchange == "Kraken")
-        {
-            feed.KrakenPrice = priceUpdate;
-            _logger.LogInformation("✅ Kraken price updated for {TradingPair}", priceUpdate.TradingPair);
-        }
-        else if (priceUpdate.Exchange == "Coinbase")
-        {
-            feed.CoinbasePrice = priceUpdate;
-            _logger.LogInformation("✅ Coinbase price updated for {TradingPair}", priceUpdate.TradingPair);
-        }
+        _logger.LogInformation("✅ {Exchange} price updated for {TradingPair}",
+            priceUpdate.Exchange, priceUpdate.TradingPair);
 
-        feed.LastUpdate = DateTimeOffset.UtcNow;
-
-        // Emit event
-        _logger.LogDebug("📢 Emitting PriceFeedUpdated event for {TradingPair}", priceUpdate.TradingPair);
-        OnPriceFeedUpdated?.Invoke(feed);
+        // Emit event with trading pair for opportunity detection
+        _logger.LogDebug("📢 Emitting PriceFeedUpdated event for {Exchange}/{TradingPair}",
+            priceUpdate.Exchange, priceUpdate.TradingPair);
+        OnPriceFeedUpdated?.Invoke(_globalFeed, priceUpdate.TradingPair);
 
         await Task.CompletedTask;
     }
 
-    public PriceFeed? GetPriceFeed(string tradingPair)
+    /// <summary>
+    /// Gets the global price feed containing all exchanges × all pairs.
+    /// Feature 002: Replaces per-pair feeds with single global feed.
+    /// </summary>
+    public PriceFeed GetGlobalFeed()
     {
-        _priceFeeds.TryGetValue(tradingPair, out var feed);
-        return feed;
+        return _globalFeed;
     }
 
+    /// <summary>
+    /// Gets all prices for a specific trading pair across all exchanges.
+    /// Feature 002: Simplified API for multi-exchange comparison.
+    /// </summary>
+    public Dictionary<string, PriceUpdateDto> GetPricesForPair(string tradingPair)
+    {
+        return _globalFeed.GetPricesForPair(tradingPair);
+    }
+
+    /// <summary>
+    /// Legacy method for backward compatibility with Feature 001.
+    /// Returns a view of the global feed filtered by trading pair.
+    /// </summary>
+    public PriceFeed? GetPriceFeed(string tradingPair)
+    {
+        // Check if any prices exist for this pair
+        var prices = _globalFeed.GetPricesForPair(tradingPair);
+        if (!prices.Any())
+            return null;
+
+        // Return the global feed (legacy code can access via .GetPrice(exchange, pair))
+        return _globalFeed;
+    }
+
+    /// <summary>
+    /// Legacy method for backward compatibility with Feature 001.
+    /// Returns the global feed for all trading pairs.
+    /// </summary>
     public IEnumerable<PriceFeed> GetAllPriceFeeds()
     {
-        return _priceFeeds.Values.ToList();
+        // Return single global feed (legacy code expects collection)
+        return new[] { _globalFeed };
     }
 }
 

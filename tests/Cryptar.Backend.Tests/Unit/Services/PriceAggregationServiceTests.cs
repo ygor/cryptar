@@ -159,7 +159,8 @@ public class PriceAggregationServiceTests
         // Arrange
         var service = new PriceAggregationService(_loggerMock.Object);
         PriceFeed? emittedFeed = null;
-        service.OnPriceFeedUpdated += (feed) => { emittedFeed = feed; };
+        string? emittedPair = null;
+        service.OnPriceFeedUpdated += (feed, pair) => { emittedFeed = feed; emittedPair = pair; };
 
         var priceUpdate = new PriceUpdateDto
         {
@@ -308,9 +309,9 @@ public class PriceAggregationServiceTests
     }
 
     [Fact]
-    public async Task GetAllPriceFeeds_ShouldReturnAllTrackedPairs()
+    public async Task GetAllPriceFeeds_ShouldReturnGlobalFeed_WithAllPairs()
     {
-        // Arrange
+        // Arrange - Feature 002: Single global feed replaces per-pair feeds
         var service = new PriceAggregationService(_loggerMock.Object);
         await service.UpdatePriceAsync(new PriceUpdateDto
         {
@@ -331,11 +332,13 @@ public class PriceAggregationServiceTests
 
         // Act
         var allFeeds = service.GetAllPriceFeeds();
+        var globalFeed = service.GetGlobalFeed();
 
-        // Assert
-        allFeeds.Should().HaveCount(2);
-        allFeeds.Should().Contain(f => f.TradingPair == "BTC/EUR");
-        allFeeds.Should().Contain(f => f.TradingPair == "ETH/EUR");
+        // Assert - Feature 002: Returns single global feed (legacy compatibility)
+        allFeeds.Should().HaveCount(1, "Feature 002 uses single global feed");
+        globalFeed.GetAvailablePairs().Should().Contain(new[] { "BTC/EUR", "ETH/EUR" });
+        globalFeed.GetPrice("Kraken", "BTC/EUR").Should().NotBeNull();
+        globalFeed.GetPrice("Kraken", "ETH/EUR").Should().NotBeNull();
     }
 }
 

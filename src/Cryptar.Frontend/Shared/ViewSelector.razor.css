@@ -1,0 +1,70 @@
+/* Feature 002 (Phase 4 - T042): View Selector Styles
+   Horizontal tabs with active state, responsive design */
+
+.view-selector {
+    @apply mb-6;
+}
+
+.tabs {
+    @apply flex items-center gap-1 bg-slate-800/50 rounded-lg p-1 border border-slate-700/50;
+}
+
+/* Individual tab button */
+.tab {
+    @apply flex items-center gap-2 px-4 py-3 rounded-md
+           text-sm font-medium text-slate-400
+           transition-all duration-150
+           hover:bg-slate-700/50 hover:text-slate-200
+           focus:outline-none focus:ring-2 focus:ring-blue-500/50
+           flex-1 justify-center;
+}
+
+/* Active tab state */
+.tab.active {
+    @apply bg-blue-600 text-white shadow-lg shadow-blue-600/20
+           hover:bg-blue-500 hover:text-white;
+}
+
+/* Tab icon */
+.tab-icon {
+    @apply w-5 h-5;
+}
+
+/* Tab label */
+.tab-label {
+    @apply font-semibold;
+}
+
+/* Responsive: Mobile (stacked tabs on very small screens) */
+@media (max-width: 480px) {
+    .tabs {
+        @apply flex-col gap-2 p-2;
+    }
+
+    .tab {
+        @apply w-full justify-start;
+    }
+
+    .tab-label {
+        @apply text-base;
+    }
+}
+
+/* Responsive: Tablet (compact spacing) */
+@media (min-width: 481px) and (max-width: 768px) {
+    .tab {
+        @apply px-3 py-2 text-xs;
+    }
+
+    .tab-icon {
+        @apply w-4 h-4;
+    }
+}
+
+/* Responsive: Desktop (full spacing) */
+@media (min-width: 769px) {
+    .tab {
+        @apply px-6 py-3;
+    }
+}
+
