@@ -93,11 +93,12 @@ trap cleanup INT TERM EXIT
 # Start backend in background
 (
     cd src/Cryptar.Backend
-    dotnet run --no-build --urls "http://localhost:5100"
+    dotnet run --no-build --urls "http://localhost:5100" > /tmp/cryptar-backend.log 2>&1
 ) &
 
 BACKEND_PID=$!
 echo "  Backend started (PID: $BACKEND_PID)"
+echo "  Backend logs: tail -f /tmp/cryptar-backend.log"
 
 # Give backend time to start
 sleep 2
@@ -105,11 +106,12 @@ sleep 2
 # Start frontend in background
 (
     cd src/Cryptar.Frontend
-    dotnet run --no-build --urls "http://localhost:5101"
+    dotnet run --no-build --urls "http://localhost:5101" > /tmp/cryptar-frontend.log 2>&1
 ) &
 
 FRONTEND_PID=$!
 echo "  Frontend started (PID: $FRONTEND_PID)"
+echo "  Frontend logs: tail -f /tmp/cryptar-frontend.log"
 
 # Wait for both processes
 wait $BACKEND_PID $FRONTEND_PID

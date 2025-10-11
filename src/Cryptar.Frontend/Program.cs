@@ -10,7 +10,7 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 // Configure HttpClient for backend API (optional for future use)
 builder.Services.AddScoped(sp => new HttpClient 
 { 
-    BaseAddress = new Uri(builder.Configuration["BackendUrl"] ?? "http://localhost:5000") 
+    BaseAddress = new Uri(builder.Configuration["BackendUrl"] ?? "http://localhost:5100") 
 });
 
 // Register SignalR Hub Connection
@@ -18,6 +18,9 @@ builder.Services.AddScoped<ArbitrageHubConnection>();
 
 // Feature 002 (Phase 4): Register view state service
 builder.Services.AddScoped<ViewStateService>();
+
+// Register configuration service for dynamic filters
+builder.Services.AddScoped<ConfigService>();
 
 // Configure Logging
 builder.Logging.SetMinimumLevel(LogLevel.Information);

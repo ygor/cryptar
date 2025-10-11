@@ -81,26 +81,29 @@ public class OpportunityBroadcastService : BackgroundService
                     _logger.LogDebug("⏭️ Coinbase price update throttled");
                 }
 
-                // Detect opportunities (no throttling - always broadcast)
-                var opportunity = await _opportunityDetection.DetectOpportunityAsync(feed);
-                if (opportunity != null)
+                // Detect opportunities - broadcast immediately for lowest latency
+                var opportunities = await _opportunityDetection.DetectOpportunityAsync(feed);
+                if (opportunities.Any())
                 {
-                    // Add to history
-                    _opportunityHistory.Add(opportunity);
-
-                    // Broadcast to all connected clients
+                    // Broadcast all opportunities immediately (no batching)
                     await _hubContext.Clients.All.SendAsync(
-                        "ReceiveOpportunity",
-                        opportunity,
+                        "ReceiveOpportunityBatch",
+                        opportunities,
                         stoppingToken);
 
-                    _logger.LogInformation(
-                        "Opportunity broadcast: Buy {BuyEx} @ {BuyPrice}, Sell {SellEx} @ {SellPrice}, Profit: {Profit}%",
-                        opportunity.BuyExchange,
-                        opportunity.BuyPrice,
-                        opportunity.SellExchange,
-                        opportunity.SellPrice,
-                        opportunity.EstimatedProfitPercent);
+                    foreach (var opportunity in opportunities)
+                    {
+                        // Add to history
+                        _opportunityHistory.Add(opportunity);
+
+                        _logger.LogDebug(
+                            "Opportunity: {ExchangeCombination} {Pair} Profit={Profit}%",
+                            opportunity.ExchangeCombinationId,
+                            opportunity.TradingPair,
+                            opportunity.EstimatedProfitPercent);
+                    }
+
+                    _logger.LogInformation("📤 Broadcasted {Count} opportunities immediately", opportunities.Count);
                 }
             };
 

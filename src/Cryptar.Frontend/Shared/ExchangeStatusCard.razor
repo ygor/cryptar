@@ -1,0 +1,375 @@
+@*
+Feature 002 (Phase 5 - T059): Professional Exchange Status Card with Live Prices
+Trading terminal style with dense, crisp price display
+*@
+@using Cryptar.Shared.DTOs
+
+@if (Health != null)
+{
+    <div class="exchange-terminal-card">
+        <!-- Header: Exchange Name + Status Indicator -->
+        <div class="card-header">
+            <div class="header-content">
+                <span class="status-indicator @GetStatusClass()"></span>
+                <span class="exchange-name">@Health.ExchangeName.ToUpper()</span>
+            </div>
+            @if (Health.AverageLatencyMs > 0)
+            {
+                <span class="latency-display @GetLatencyClass()">
+                    @Health.AverageLatencyMs.ToString("F0")ms
+                </span>
+            }
+        </div>
+
+        <!-- Price Grid: Crisp trading terminal style -->
+        @if (LatestPrices != null && LatestPrices.Any())
+        {
+            <div class="price-grid">
+                @foreach (var price in LatestPrices.Values.OrderBy(p => p.TradingPair))
+                {
+                    var spread = ((price.AskPrice - price.BidPrice) / price.BidPrice) * 100;
+                    <div class="price-ticker">
+                        <!-- Pair + Spread Header -->
+                        <div class="ticker-header">
+                            <span class="pair-symbol">@price.TradingPair</span>
+                            <span class="spread-indicator @GetSpreadClass(spread)">
+                                @spread.ToString("F2")%
+                            </span>
+                        </div>
+                        
+                        <!-- Bid/Ask Grid -->
+                        <div class="bid-ask-grid">
+                            <div class="bid-cell">
+                                <span class="cell-label">BID</span>
+                                <span class="cell-value bid-value">€@price.BidPrice.ToString("N2")</span>
+                            </div>
+                            <div class="ask-cell">
+                                <span class="cell-label">ASK</span>
+                                <span class="cell-value ask-value">€@price.AskPrice.ToString("N2")</span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="no-data-state">
+                <div class="loading-pulse"></div>
+                <span class="no-data-text">Awaiting market data...</span>
+            </div>
+        }
+
+        <!-- Footer: Quick Stats (if issues) -->
+        @if (HasIssues())
+        {
+            <div class="card-footer">
+                <span class="issue-badge">@GetIssueText()</span>
+            </div>
+        }
+    </div>
+}
+
+<style>
+/* Professional Trading Terminal Exchange Card */
+.exchange-terminal-card {
+    background: linear-gradient(180deg, #0E1117 0%, #0A0D12 100%);
+    border: 1px solid #1E2329;
+    border-radius: 4px;
+    overflow: hidden;
+    transition: all 180ms ease;
+}
+
+.exchange-terminal-card:hover {
+    border-color: #2C3139;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* Header */
+.card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    background: linear-gradient(180deg, #151A21 0%, #0E1117 100%);
+    border-bottom: 1px solid #1E2329;
+}
+
+.header-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.status-indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.status-indicator.status-connected {
+    background: #10B981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+}
+
+.status-indicator.status-disconnected {
+    background: #EF4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
+}
+
+.status-indicator.status-reconnecting {
+    background: #F59E0B;
+    animation: pulse 2s ease-in-out infinite;
+}
+
+.status-indicator.status-error {
+    background: #DC2626;
+}
+
+@@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+.exchange-name {
+    font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: #F0F0F0;
+}
+
+.latency-display {
+    font-family: 'SF Mono', monospace;
+    font-size: 9px;
+    color: #71757D;
+    padding: 2px 6px;
+    background: #1E2329;
+    border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+}
+
+.latency-display.latency-high {
+    color: #F59E0B;
+    background: rgba(245, 158, 11, 0.1);
+}
+
+/* Price Grid */
+.price-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.price-ticker {
+    padding: 10px 12px;
+    border-bottom: 1px solid #1E2329;
+    transition: background-color 150ms ease;
+}
+
+.price-ticker:last-child {
+    border-bottom: none;
+}
+
+.price-ticker:hover {
+    background: #151A21;
+}
+
+/* Ticker Header */
+.ticker-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.pair-symbol {
+    font-family: 'SF Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: #0052FF;
+    letter-spacing: 0.3px;
+}
+
+.spread-indicator {
+    font-family: 'SF Mono', monospace;
+    font-size: 9px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+}
+
+.spread-indicator.spread-tight {
+    background: rgba(16, 185, 129, 0.15);
+    color: #10B981;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.spread-indicator.spread-normal {
+    background: rgba(245, 158, 11, 0.15);
+    color: #F59E0B;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.spread-indicator.spread-wide {
+    background: rgba(239, 68, 68, 0.15);
+    color: #EF4444;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+/* Bid/Ask Grid */
+.bid-ask-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.bid-cell,
+.ask-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 8px;
+    background: #0A0D12;
+    border-radius: 3px;
+    border: 1px solid #1E2329;
+}
+
+.bid-cell {
+    border-left: 2px solid #10B981;
+}
+
+.ask-cell {
+    border-left: 2px solid #EF4444;
+}
+
+.cell-label {
+    font-size: 8px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: #71757D;
+}
+
+.cell-value {
+    font-family: 'SF Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.bid-value {
+    color: #10B981;
+}
+
+.ask-value {
+    color: #EF4444;
+}
+
+/* No Data State */
+.no-data-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px;
+    gap: 12px;
+}
+
+.loading-pulse {
+    width: 32px;
+    height: 32px;
+    border: 2px solid #1E2329;
+    border-top-color: #0052FF;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.no-data-text {
+    font-size: 11px;
+    color: #4E5359;
+    font-style: italic;
+}
+
+/* Card Footer (Issues) */
+.card-footer {
+    padding: 8px 12px;
+    background: #151A21;
+    border-top: 1px solid #1E2329;
+}
+
+.issue-badge {
+    font-size: 9px;
+    color: #F59E0B;
+    background: rgba(245, 158, 11, 0.1);
+    padding: 3px 8px;
+    border-radius: 3px;
+    border: 1px solid rgba(245, 158, 11, 0.2);
+    font-weight: 600;
+}
+</style>
+
+@code {
+    [Parameter]
+    public ExchangeHealthDto? Health { get; set; }
+
+    [Parameter]
+    public Dictionary<string, PriceUpdateDto>? LatestPrices { get; set; }
+
+    private string GetStatusClass()
+    {
+        if (Health == null) return "status-disconnected";
+        
+        return Health.Status switch
+        {
+            ConnectionStatus.Connected => "status-connected",
+            ConnectionStatus.Disconnected => "status-disconnected",
+            ConnectionStatus.Reconnecting => "status-reconnecting",
+            ConnectionStatus.Error => "status-error",
+            _ => "status-disconnected"
+        };
+    }
+
+    private string GetLatencyClass()
+    {
+        if (Health == null) return "";
+        return Health.AverageLatencyMs > 200 ? "latency-high" : "";
+    }
+
+    private string GetSpreadClass(decimal spread)
+    {
+        if (spread < 0.1m) return "spread-tight";
+        if (spread < 0.3m) return "spread-normal";
+        return "spread-wide";
+    }
+
+    private bool HasIssues()
+    {
+        if (Health == null) return false;
+        return Health.Status != ConnectionStatus.Connected || 
+               Health.AverageLatencyMs > 200 || 
+               Health.ReconnectionAttempts > 0 || 
+               !string.IsNullOrEmpty(Health.LastErrorMessage);
+    }
+
+    private string GetIssueText()
+    {
+        if (Health == null) return "";
+        
+        if (Health.Status != ConnectionStatus.Connected) 
+            return $"Status: {Health.Status}";
+        if (Health.AverageLatencyMs > 200) 
+            return $"High Latency: {Health.AverageLatencyMs:F0}ms";
+        if (Health.ReconnectionAttempts > 0) 
+            return $"Reconnections: {Health.ReconnectionAttempts}";
+        if (!string.IsNullOrEmpty(Health.LastErrorMessage)) 
+            return "Error Detected";
+        
+        return "";
+    }
+}

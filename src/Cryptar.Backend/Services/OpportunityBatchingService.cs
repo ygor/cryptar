@@ -34,7 +34,7 @@ public class OpportunityBatchingService : BackgroundService
     public void EnqueueOpportunity(ArbitrageOpportunityDto opportunity)
     {
         _buffer.Enqueue(opportunity);
-        _logger.LogTrace("Opportunity enqueued: {BuyEx}→{SellEx} {Pair} {Spread}%",
+        _logger.LogDebug("✅ Opportunity enqueued: {BuyEx}→{SellEx} {Pair} {Spread}%",
             opportunity.BuyExchange, opportunity.SellExchange, opportunity.TradingPair, opportunity.SpreadPercent);
     }
 
@@ -92,7 +92,7 @@ public class OpportunityBatchingService : BackgroundService
         try
         {
             // Broadcast batch via SignalR
-            _logger.LogDebug("📤 Broadcasting batch of {Count} opportunities", batch.Count);
+            _logger.LogInformation("📤 Broadcasting batch of {Count} opportunities", batch.Count);
             
             await _hubContext.Clients.All.SendAsync(
                 "ReceiveOpportunityBatch",

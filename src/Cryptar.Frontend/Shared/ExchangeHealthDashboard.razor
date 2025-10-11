@@ -1,0 +1,135 @@
+@*
+Feature 002 (Phase 5 - T056): Exchange Health Dashboard
+Displays real-time health status for all configured exchanges
+*@
+@using Cryptar.Frontend.Services
+@using Cryptar.Shared.DTOs
+@inject ArbitrageHubConnection HubConnection
+
+<div class="exchange-health-dashboard">
+    
+    <!-- Dashboard Header -->
+    <div class="health-header">
+        <h3 class="health-title">Exchange Health</h3>
+        <div class="health-summary">
+            <span class="health-badge @GetOverallHealthClass()">
+                @connectedCount/@totalCount Connected
+            </span>
+        </div>
+    </div>
+
+    <!-- Exchange Status Cards Grid -->
+    <div class="health-grid">
+        @foreach (var health in exchangeHealthMap.Values.OrderBy(h => h.ExchangeName))
+        {
+            <ExchangeStatusCard 
+                Health="@health" 
+                LatestPrices="@(latestPrices.ContainsKey(health.ExchangeName) ? latestPrices[health.ExchangeName] : new Dictionary<string, PriceUpdateDto>())" />
+        }
+    </div>
+
+    <!-- Empty State (if no exchanges configured) -->
+    @if (!exchangeHealthMap.Any())
+    {
+        <div class="health-empty">
+            <svg class="empty-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z" />
+            </svg>
+            <p class="empty-text">No exchanges configured</p>
+        </div>
+    }
+
+</div>
+
+@code {
+    private Dictionary<string, ExchangeHealthDto> exchangeHealthMap = new();
+    private Dictionary<string, Dictionary<string, PriceUpdateDto>> latestPrices = new(); // Exchange -> TradingPair -> Price
+    private int connectedCount = 0;
+    private int totalCount = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Console.WriteLine("[ExchangeHealthDashboard] OnInitializedAsync called");
+        
+        // T058: Subscribe to SignalR health updates
+        HubConnection.OnExchangeHealthReceived += HandleExchangeHealth;
+        HubConnection.OnAllExchangeHealthReceived += HandleAllExchangeHealth;
+        HubConnection.OnPriceUpdateReceived += HandlePriceUpdate;
+        
+        Console.WriteLine("[ExchangeHealthDashboard] Subscribed to health and price events");
+        
+        await Task.CompletedTask;
+    }
+
+    private void HandleExchangeHealth(ExchangeHealthDto health)
+    {
+        Console.WriteLine($"[ExchangeHealthDashboard] HandleExchangeHealth called: {health?.ExchangeName ?? "null"}");
+        
+        if (health != null && !string.IsNullOrEmpty(health.ExchangeName))
+        {
+            Console.WriteLine($"[ExchangeHealthDashboard] Adding/updating: {health.ExchangeName} - Status: {health.Status}, Score: {health.HealthScore}");
+            exchangeHealthMap[health.ExchangeName] = health;
+            UpdateCounts();
+            Console.WriteLine($"[ExchangeHealthDashboard] Updated: {connectedCount}/{totalCount} connected");
+            InvokeAsync(StateHasChanged);
+        }
+        else
+        {
+            Console.WriteLine($"[ExchangeHealthDashboard] WARNING: Health data is null or has empty ExchangeName");
+        }
+    }
+
+    private void HandleAllExchangeHealth(Dictionary<string, ExchangeHealthDto> healthMap)
+    {
+        Console.WriteLine($"[ExchangeHealthDashboard] HandleAllExchangeHealth: {healthMap?.Count} exchanges");
+        
+        if (healthMap != null)
+        {
+            exchangeHealthMap = new Dictionary<string, ExchangeHealthDto>(healthMap);
+            UpdateCounts();
+            Console.WriteLine($"[ExchangeHealthDashboard] Updated all: {connectedCount}/{totalCount} connected");
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void HandlePriceUpdate(PriceUpdateDto priceUpdate)
+    {
+        if (priceUpdate == null) return;
+        
+        Console.WriteLine($"[ExchangeHealthDashboard] Received direct price update: {priceUpdate.Exchange} {priceUpdate.TradingPair} Bid={priceUpdate.BidPrice:N2} Ask={priceUpdate.AskPrice:N2}");
+        
+        // Store latest price per exchange per trading pair (direct from exchange WebSocket)
+        if (!latestPrices.ContainsKey(priceUpdate.Exchange))
+        {
+            latestPrices[priceUpdate.Exchange] = new Dictionary<string, PriceUpdateDto>();
+        }
+        
+        latestPrices[priceUpdate.Exchange][priceUpdate.TradingPair] = priceUpdate;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdateCounts()
+    {
+        totalCount = exchangeHealthMap.Count;
+        connectedCount = exchangeHealthMap.Values.Count(h => h.Status == ConnectionStatus.Connected);
+    }
+
+    private string GetOverallHealthClass()
+    {
+        if (totalCount == 0) return "badge-info";
+        
+        var percentage = (double)connectedCount / totalCount;
+        
+        if (percentage == 1.0) return "badge-success"; // All connected
+        if (percentage >= 0.5) return "badge-warning"; // Some connected
+        return "badge-danger"; // Most/all disconnected
+    }
+
+    public void Dispose()
+    {
+        HubConnection.OnExchangeHealthReceived -= HandleExchangeHealth;
+        HubConnection.OnAllExchangeHealthReceived -= HandleAllExchangeHealth;
+        HubConnection.OnPriceUpdateReceived -= HandlePriceUpdate;
+    }
+}
+

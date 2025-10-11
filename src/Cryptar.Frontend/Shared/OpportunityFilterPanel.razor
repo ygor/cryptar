@@ -1,11 +1,13 @@
 @*
 Feature 002 (Phase 4 - T047): Opportunity Filter Component
 Multi-select dropdowns for pairs, exchanges, viability, profit threshold slider, sorting
+Dynamic filters loaded from backend configuration
 *@
 @using Cryptar.Frontend.Models
 @using Cryptar.Frontend.Services
 @using Cryptar.Shared.DTOs
 @inject ViewStateService ViewStateService
+@inject ConfigService ConfigService
 
 <div class="opportunity-filter @(isExpanded ? "expanded" : "collapsed")">
     
@@ -30,25 +32,40 @@ Multi-select dropdowns for pairs, exchanges, viability, profit threshold slider,
     {
         <div class="filter-body">
             
-            <!-- Trading Pairs Multi-Select -->
+            <!-- Trading Pairs Multi-Select (Dynamic) -->
             <div class="filter-group">
                 <label class="filter-label">Trading Pairs</label>
-                <select class="filter-select" multiple size="4" @onchange="OnPairsChanged">
-                    <option value="BTC/EUR" selected="@selectedPairs.Contains("BTC/EUR")">BTC/EUR</option>
-                    <option value="ETH/EUR" selected="@selectedPairs.Contains("ETH/EUR")">ETH/EUR</option>
-                    <option value="BTC/USD" selected="@selectedPairs.Contains("BTC/USD")">BTC/USD</option>
-                    <option value="ETH/USD" selected="@selectedPairs.Contains("ETH/USD")">ETH/USD</option>
-                </select>
+                @if (systemConfig != null && systemConfig.AvailableTradingPairs.Any())
+                {
+                    <select class="filter-select" multiple size="@Math.Min(systemConfig.AvailableTradingPairs.Count, 6)" @onchange="OnPairsChanged">
+                        @foreach (var pair in systemConfig.AvailableTradingPairs)
+                        {
+                            <option value="@pair" selected="@selectedPairs.Contains(pair)">@pair</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <div class="filter-loading">Loading pairs...</div>
+                }
             </div>
 
-            <!-- Exchange Combinations Multi-Select -->
+            <!-- Exchange Combinations Multi-Select (Dynamic) -->
             <div class="filter-group">
                 <label class="filter-label">Exchange Combinations</label>
-                <select class="filter-select" multiple size="3" @onchange="OnExchangesChanged">
-                    <option value="Bitvavo↔Coinbase" selected="@selectedExchanges.Contains("Bitvavo↔Coinbase")">Bitvavo ↔ Coinbase</option>
-                    <option value="Bitvavo↔Kraken" selected="@selectedExchanges.Contains("Bitvavo↔Kraken")">Bitvavo ↔ Kraken</option>
-                    <option value="Coinbase↔Kraken" selected="@selectedExchanges.Contains("Coinbase↔Kraken")">Coinbase ↔ Kraken</option>
-                </select>
+                @if (systemConfig != null && systemConfig.ExchangeCombinations.Any())
+                {
+                    <select class="filter-select" multiple size="@Math.Min(systemConfig.ExchangeCombinations.Count, 6)" @onchange="OnExchangesChanged">
+                        @foreach (var combo in systemConfig.ExchangeCombinations)
+                        {
+                            <option value="@combo" selected="@selectedExchanges.Contains(combo)">@combo.Replace("↔", " ↔ ")</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <div class="filter-loading">Loading exchanges...</div>
+                }
             </div>
 
             <!-- Viability Status Multi-Select -->
@@ -120,6 +137,7 @@ Multi-select dropdowns for pairs, exchanges, viability, profit threshold slider,
 @code {
     private bool isExpanded = false;
     private OpportunityFilter currentFilter = new();
+    private SystemConfigDto? systemConfig;
 
     // Local state for UI controls
     private HashSet<string> selectedPairs = new();
@@ -129,8 +147,11 @@ Multi-select dropdowns for pairs, exchanges, viability, profit threshold slider,
     private string sortBy = "NetProfit";
     private string sortDirection = "Desc";
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        // Fetch system configuration from backend
+        systemConfig = await ConfigService.GetConfigAsync();
+        
         // Initialize from current view state
         currentFilter = ViewStateService.CurrentState.Filters;
         SyncLocalState();

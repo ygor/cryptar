@@ -1,0 +1,512 @@
+@*
+Top 10 Best Opportunities (24 hours) - Professional Trading Terminal Design
+Shows the most profitable arbitrage opportunities from the last 24 hours
+*@
+@using Cryptar.Shared.DTOs
+
+<div class="top-opportunities-terminal">
+    <!-- Header -->
+    <div class="terminal-header">
+        <div class="flex items-baseline gap-3">
+            <h2 class="terminal-title">TOP OPPORTUNITIES</h2>
+            <span class="terminal-subtitle">24H</span>
+        </div>
+        <div class="terminal-stats">
+            <span class="stat-item">
+                <span class="stat-label">COUNT</span>
+                <span class="stat-value">@topOpportunities.Count</span>
+            </span>
+            @if (topOpportunities.Any())
+            {
+                <span class="stat-item">
+                    <span class="stat-label">BEST</span>
+                    <span class="stat-value text-profit">@GetBestProfit().ToString("F2")%</span>
+                </span>
+                <span class="stat-item">
+                    <span class="stat-label">AVG</span>
+                    <span class="stat-value">@GetAverageProfit().ToString("F2")%</span>
+                </span>
+            }
+        </div>
+    </div>
+
+    @if (!topOpportunities.Any())
+    {
+        <div class="terminal-empty">
+            <svg class="empty-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+            </svg>
+            <p class="empty-text">No viable opportunities detected in the last 24 hours</p>
+            <p class="empty-subtext">Waiting for market conditions with ≥0.3% net profit after fees</p>
+        </div>
+    }
+    else
+    {
+        <!-- Dense Trading Table -->
+        <div class="terminal-table-wrapper">
+            <table class="terminal-table">
+                <thead>
+                    <tr>
+                        <th class="th-rank">#</th>
+                        <th class="th-time">TIME</th>
+                        <th class="th-pair">PAIR</th>
+                        <th class="th-route">ROUTE</th>
+                        <th class="th-price">ASK</th>
+                        <th class="th-price">BID</th>
+                        <th class="th-spread">SPREAD</th>
+                        <th class="th-profit">NET %</th>
+                        <th class="th-profit">PROFIT</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (opp, index) in topOpportunities.Select((o, i) => (o, i)))
+                    {
+                        <tr class="@GetRowClass(index)">
+                            <!-- Rank -->
+                            <td class="td-rank">
+                                <span class="rank-indicator @GetRankClass(index)">@(index + 1)</span>
+                            </td>
+
+                            <!-- Time -->
+                            <td class="td-time">
+                                @opp.DetectedAt.ToLocalTime().ToString("HH:mm:ss")
+                            </td>
+
+                            <!-- Trading Pair -->
+                            <td class="td-pair">
+                                @opp.TradingPair
+                            </td>
+
+                            <!-- Route (Buy → Sell) -->
+                            <td class="td-route">
+                                <div class="route-flow">
+                                    <span class="exchange-tag buy">@GetShortExchange(opp.BuyExchange)</span>
+                                    <span class="route-arrow">→</span>
+                                    <span class="exchange-tag sell">@GetShortExchange(opp.SellExchange)</span>
+                                </div>
+                            </td>
+
+                            <!-- Buy Price -->
+                            <td class="td-price">
+                                €@opp.BuyPrice.ToString("N2")
+                            </td>
+
+                            <!-- Sell Price -->
+                            <td class="td-price">
+                                €@opp.SellPrice.ToString("N2")
+                            </td>
+
+                            <!-- Gross Spread -->
+                            <td class="td-spread">
+                                +@opp.SpreadPercent.ToString("F2")%
+                            </td>
+
+                            <!-- Net Profit % (Primary Metric) -->
+                            <td class="td-profit-pct">
+                                <span class="profit-highlight">@opp.EstimatedProfitPercent.ToString("F2")%</span>
+                            </td>
+
+                            <!-- Profit Per BTC -->
+                            <td class="td-profit-abs">
+                                €@opp.ProfitPerBtc.ToString("N2")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Footer Stats -->
+        <div class="terminal-footer">
+            <div class="footer-stat">
+                <span class="footer-label">Total Potential (1 BTC per trade)</span>
+                <span class="footer-value">€@GetTotalProfit().ToString("N2")</span>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+/* Professional Trading Terminal - Top Opportunities Table */
+.top-opportunities-terminal {
+    background: #0E1117;
+    border: 1px solid #1E2329;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+/* Header */
+.terminal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: linear-gradient(180deg, #151A21 0%, #0E1117 100%);
+    border-bottom: 1px solid #1E2329;
+}
+
+.terminal-title {
+    font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    color: #F0F0F0;
+    margin: 0;
+}
+
+.terminal-subtitle {
+    font-size: 10px;
+    color: #71757D;
+    font-weight: 500;
+}
+
+.terminal-stats {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+}
+
+.stat-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.stat-label {
+    font-size: 9px;
+    color: #71757D;
+    letter-spacing: 0.5px;
+    font-weight: 500;
+}
+
+.stat-value {
+    font-family: 'SF Mono', monospace;
+    font-size: 13px;
+    color: #F0F0F0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Empty State */
+.terminal-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 24px;
+}
+
+.empty-icon {
+    width: 40px;
+    height: 40px;
+    color: #2C3139;
+    margin-bottom: 16px;
+}
+
+.empty-text {
+    font-size: 13px;
+    color: #71757D;
+    margin: 0 0 6px 0;
+    font-weight: 500;
+}
+
+.empty-subtext {
+    font-size: 11px;
+    color: #4E5359;
+    margin: 0;
+}
+
+/* Dense Trading Table */
+.terminal-table-wrapper {
+    overflow-x: auto;
+}
+
+.terminal-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+    font-size: 12px;
+}
+
+/* Table Headers */
+.terminal-table thead th {
+    background: #151A21;
+    color: #71757D;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid #1E2329;
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.th-rank { width: 40px; text-align: center; }
+.th-time { width: 80px; }
+.th-pair { width: 90px; }
+.th-route { width: 140px; }
+.th-price { width: 110px; text-align: right; }
+.th-spread { width: 80px; text-align: right; }
+.th-profit { text-align: right; }
+
+/* Table Body Rows */
+.terminal-table tbody tr {
+    background: #0E1117;
+    transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.terminal-table tbody tr:hover {
+    background: #151A21;
+    box-shadow: inset 2px 0 0 #0052FF;
+}
+
+.terminal-table tbody tr.row-rank-1 {
+    background: linear-gradient(90deg, rgba(0, 82, 255, 0.08) 0%, transparent 100%);
+}
+
+.terminal-table tbody tr.row-rank-1:hover {
+    background: linear-gradient(90deg, rgba(0, 82, 255, 0.12) 0%, #151A21 100%);
+}
+
+.terminal-table tbody tr.row-rank-2,
+.terminal-table tbody tr.row-rank-3 {
+    background: rgba(0, 82, 255, 0.03);
+}
+
+/* Table Cells */
+.terminal-table tbody td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #1E2329;
+    color: #D1D4DC;
+    font-variant-numeric: tabular-nums;
+    vertical-align: middle;
+}
+
+/* Rank */
+.td-rank {
+    text-align: center;
+}
+
+.rank-indicator {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #1E2329;
+    color: #71757D;
+}
+
+.rank-indicator.rank-1 {
+    background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
+    color: #000;
+    box-shadow: 0 2px 8px rgba(255, 215, 0, 0.3);
+}
+
+.rank-indicator.rank-2 {
+    background: linear-gradient(135deg, #C0C0C0 0%, #A0A0A0 100%);
+    color: #000;
+}
+
+.rank-indicator.rank-3 {
+    background: linear-gradient(135deg, #CD7F32 0%, #B8732D 100%);
+    color: #FFF;
+}
+
+/* Time */
+.td-time {
+    color: #71757D;
+    font-size: 11px;
+}
+
+/* Trading Pair */
+.td-pair {
+    color: #0052FF;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+/* Route (Exchange Flow) */
+.td-route {
+    padding: 8px 12px;
+}
+
+.route-flow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.exchange-tag {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+
+.exchange-tag.buy {
+    background: rgba(16, 185, 129, 0.12);
+    color: #10B981;
+    border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.exchange-tag.sell {
+    background: rgba(239, 68, 68, 0.12);
+    color: #EF4444;
+    border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.route-arrow {
+    color: #4E5359;
+    font-size: 12px;
+}
+
+/* Prices */
+.td-price {
+    text-align: right;
+    color: #D1D4DC;
+    font-size: 12px;
+}
+
+/* Spread */
+.td-spread {
+    text-align: right;
+    color: #10B981;
+    font-weight: 500;
+    font-size: 12px;
+}
+
+/* Net Profit % (Highlighted) */
+.td-profit-pct {
+    text-align: right;
+}
+
+.profit-highlight {
+    display: inline-block;
+    padding: 4px 10px;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(16, 185, 129, 0.08) 100%);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    border-radius: 4px;
+    color: #10B981;
+    font-weight: 700;
+    font-size: 13px;
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.15);
+}
+
+/* Profit Absolute */
+.td-profit-abs {
+    text-align: right;
+    color: #10B981;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+/* Footer */
+.terminal-footer {
+    padding: 12px 16px;
+    background: #151A21;
+    border-top: 1px solid #1E2329;
+}
+
+.footer-stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.footer-label {
+    font-size: 10px;
+    color: #71757D;
+    font-weight: 500;
+}
+
+.footer-value {
+    font-family: 'SF Mono', monospace;
+    font-size: 14px;
+    color: #10B981;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+</style>
+
+@code {
+    [Parameter]
+    public List<ArbitrageOpportunityDto> Opportunities { get; set; } = new();
+
+    private List<ArbitrageOpportunityDto> topOpportunities = new();
+
+    protected override void OnParametersSet()
+    {
+        FilterTopOpportunities();
+    }
+
+    private void FilterTopOpportunities()
+    {
+        var cutoffTime = DateTimeOffset.UtcNow.AddHours(-24);
+        
+        // Get top 10 opportunities from last 24 hours, sorted by best net profit
+        topOpportunities = Opportunities
+            .Where(o => o.DetectedAt >= cutoffTime)
+            .Where(o => o.ViabilityStatus == ViabilityStatus.Viable) // Only viable opportunities
+            .OrderByDescending(o => o.EstimatedProfitPercent)
+            .Take(10)
+            .ToList();
+    }
+
+    private string GetRowClass(int index)
+    {
+        // Highlight top 3 with special styling
+        if (index == 0) return "row-rank-1";
+        if (index == 1) return "row-rank-2";
+        if (index == 2) return "row-rank-3";
+        return "";
+    }
+
+    private string GetRankClass(int index)
+    {
+        // Apply medal styling for top 3
+        if (index == 0) return "rank-1";
+        if (index == 1) return "rank-2";
+        if (index == 2) return "rank-3";
+        return "";
+    }
+
+    private string GetShortExchange(string exchange)
+    {
+        return exchange switch
+        {
+            "Kraken" => "KRK",
+            "Coinbase" => "CBP",
+            "Bitvavo" => "BTV",
+            _ => exchange.Substring(0, Math.Min(3, exchange.Length)).ToUpper()
+        };
+    }
+
+    private decimal GetBestProfit()
+    {
+        if (!topOpportunities.Any()) return 0;
+        return topOpportunities.Max(o => o.EstimatedProfitPercent);
+    }
+
+    private decimal GetAverageProfit()
+    {
+        if (!topOpportunities.Any()) return 0;
+        return topOpportunities.Average(o => o.EstimatedProfitPercent);
+    }
+
+    private decimal GetTotalProfit()
+    {
+        return topOpportunities.Sum(o => o.ProfitPerBtc);
+    }
+}
+

@@ -7,160 +7,73 @@
 
 <PageTitle>Cryptar - Real-Time Arbitrage Monitor</PageTitle>
 
-<!-- Professional Trading Terminal Header -->
-<div class="header sticky top-0 z-50">
-    <div class="max-w-screen-2xl mx-auto px-6 py-4">
-        <div class="flex items-center justify-between">
-            <div class="flex items-center space-x-4">
-                <h1 class="text-2xl font-bold bg-gradient-to-r from-accent-400 to-accent-600 bg-clip-text text-transparent">
-                    Cryptar
-                </h1>
-                <span class="text-xs text-dark-400 font-medium uppercase tracking-wider">
-                    Real-Time Arbitrage Monitor
-                </span>
-            </div>
-            
-            <!-- Exchange Status Indicators -->
-            <div class="flex items-center space-x-6">
-                @foreach (var status in connectionStatuses.Values.OrderBy(s => s.Exchange))
-                {
-                    <div class="flex items-center space-x-2 group">
-                        <div class="@GetStatusDotClass(status.IsConnected)"></div>
-                        <span class="text-sm font-medium @(status.IsConnected ? "text-dark-100" : "text-dark-500")">
-                            @status.Exchange
-                        </span>
-                        @if (!status.IsConnected && !string.IsNullOrEmpty(status.ErrorMessage))
-                        {
-                            <span class="text-xs text-loss hidden group-hover:inline-block ml-1">
-                                (@status.ErrorMessage)
-                            </span>
-                        }
-                    </div>
-                }
-            </div>
-        </div>
-    </div>
-</div>
+<!-- Feature 002 (Phase 14 - T119): Institutional Top Navigation Bar -->
+<TopNavBar IsBackendConnected="@(connectionStatuses.Values.Any(s => s.IsConnected))" />
 
-<div class="max-w-screen-2xl mx-auto px-6 py-6 space-y-6">
-    
-    <!-- Feature 002 (Phase 4 - T043): View Selector -->
-    <ViewSelector />
-    
-    <!-- Feature 002 (Phase 4 - T050): Opportunity Filter -->
-    <OpportunityFilterPanel />
-    
-    <!-- Feature 002 (Phase 4 - T046): Best Opportunity (when "Best" view is active) -->
-    @if (ViewStateService.CurrentState.ActiveView == "Best")
-    {
-        <div class="mb-6">
-            <h2 class="text-xl font-bold text-slate-100 mb-4">Best Opportunity</h2>
-            <BestOpportunityCard Opportunity="@currentOpportunity" />
-        </div>
-    }
-
-    <!-- Original Current Opportunity (shown for other views) -->
-    @if (ViewStateService.CurrentState.ActiveView != "Best" && currentOpportunity != null)
-    {
-        <div class="card hover-lift">
-            <div class="panel-header">
-                <h2 class="panel-title">Current Opportunity</h2>
-                <div class="badge @(currentOpportunity.EstimatedProfitPercent > 0 ? "badge-success" : "badge-danger")">
-                    @currentOpportunity.EstimatedProfitPercent.ToString("F2")% Net Profit
-                </div>
-            </div>
-            <div class="p-6">
-                <OpportunityCard Opportunity="@currentOpportunity" IsHighlighted="true" />
-            </div>
-        </div>
-    }
-
-    <!-- Market Data Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<!-- Feature 002 (Phase 14 - T120): Institutional 3-Column Layout -->
+<div class="institutional-dashboard">
+    <div class="dashboard-container">
         
-        <!-- Kraken Prices -->
-        <div class="card">
-            <div class="panel-header">
-                <div class="flex items-center space-x-2">
-                    <div class="@GetStatusDotClass(GetConnectionStatus("Kraken"))"></div>
-                    <h3 class="panel-title">Kraken</h3>
+        <!-- Left Sidebar: Exchange Health (280px fixed width) -->
+        <aside class="dashboard-left">
+            <ExchangeHealthDashboard />
+        </aside>
+
+        <!-- Central Panel: Recent Price Comparisons (flex-grow) -->
+        <main class="dashboard-center">
+            <!-- Best Opportunity Card -->
+            @if (currentOpportunity != null)
+            {
+                <div class="mb-6">
+                    <BestOpportunityCard Opportunity="@currentOpportunity" />
                 </div>
-                <span class="text-xs text-dark-500 font-mono">BTC/EUR</span>
-            </div>
-            <div class="p-6">
-                @if (krakenPrice != null)
-                {
-                    <PriceDisplay Price="@krakenPrice" />
-                }
-                else
-                {
-                    <div class="space-y-3">
-                        <div class="skeleton h-20 w-full"></div>
-                        <div class="skeleton h-4 w-3/4"></div>
-                    </div>
-                }
-            </div>
-        </div>
+            }
 
-        <!-- Coinbase Prices -->
-        <div class="card">
-            <div class="panel-header">
-                <div class="flex items-center space-x-2">
-                    <div class="@GetStatusDotClass(GetConnectionStatus("Coinbase"))"></div>
-                    <h3 class="panel-title">Coinbase</h3>
+            <!-- Top 10 Best Opportunities (24h) -->
+            <div class="comparisons-panel mb-6">
+                <TopOpportunitiesTable Opportunities="@opportunityHistory" />
+            </div>
+
+            <!-- Recent Price Comparisons -->
+            <div class="comparisons-panel">
+                <div class="panel-header-minimal">
+                    <h2 class="panel-title-minimal">RECENT PRICE COMPARISONS</h2>
+                    <span class="panel-subtitle">
+                        Last @opportunityHistory.Count comparisons • Real-time
+                    </span>
                 </div>
-                <span class="text-xs text-dark-500 font-mono">BTC/EUR</span>
+                <OpportunityHistory Opportunities="@opportunityHistory" />
             </div>
-            <div class="p-6">
-                @if (coinbasePrice != null)
-                {
-                    <PriceDisplay Price="@coinbasePrice" />
-                }
-                else
-                {
-                    <div class="space-y-3">
-                        <div class="skeleton h-20 w-full"></div>
-                        <div class="skeleton h-4 w-3/4"></div>
-                    </div>
-                }
-            </div>
-        </div>
-    </div>
-
-    <!-- Price Comparison History (Phase 3.7) -->
-    <div class="card">
-        <div class="panel-header">
-            <h2 class="panel-title">Recent Price Comparisons</h2>
-            <span class="text-xs text-dark-500">
-                Last 10 comparisons • Three-tier display
-            </span>
-        </div>
-        <div>
-            <OpportunityHistory Opportunities="@opportunityHistory" />
-        </div>
-    </div>
-
-</div>
+        </main>
+        
+        <!-- Right Sidebar: Filters (280px fixed width) -->
+        <aside class="dashboard-right">
+            <OpportunityFilterPanel />
+        </aside>
+        
+    </div> <!-- End dashboard-container -->
+</div> <!-- End institutional-dashboard -->
 
 @code {
     private ArbitrageOpportunityDto? currentOpportunity;
-    private PriceUpdateDto? krakenPrice;
-    private PriceUpdateDto? coinbasePrice;
     private List<ArbitrageOpportunityDto> opportunityHistory = new();
     private Dictionary<string, ExchangeConnectionStatusDto> connectionStatuses = new();
 
     protected override async Task OnInitializedAsync()
     {
-        // Subscribe to Hub events
-        HubConnection.OnOpportunityReceived += HandleOpportunity;
-        HubConnection.OnPriceUpdateReceived += HandlePriceUpdate;
+        Console.WriteLine("[Index] OnInitializedAsync called");
+        
+        // Feature 002 (Phase 4): Subscribe to batched opportunities
+        HubConnection.OnOpportunityBatchReceived += HandleOpportunityBatch;
         HubConnection.OnConnectionStatusReceived += HandleConnectionStatus;
         HubConnection.OnOpportunityHistoryReceived += HandleOpportunityHistory;
 
         // Feature 002 (Phase 4): Subscribe to view state changes
         ViewStateService.OnStateChanged += OnViewStateChanged;
 
+        Console.WriteLine("[Index] Starting SignalR connection...");
         await HubConnection.StartAsync();
+        Console.WriteLine($"[Index] SignalR connection complete. State: {HubConnection.ConnectionState}");
     }
 
     private void OnViewStateChanged(ViewState state)
@@ -168,34 +81,63 @@
         InvokeAsync(StateHasChanged);
     }
 
-    private void HandleOpportunity(ArbitrageOpportunityDto opportunity)
+    // Feature 002 (Phase 4 - T023): Handle batched opportunities
+    private void HandleOpportunityBatch(List<ArbitrageOpportunityDto> batch)
     {
-        currentOpportunity = opportunity;
-        InvokeAsync(StateHasChanged);
-    }
+        Console.WriteLine($"[Index] HandleOpportunityBatch called with {batch?.Count ?? 0} opportunities");
+        
+        if (batch == null || !batch.Any())
+        {
+            Console.WriteLine($"[Index] Batch is null or empty, returning");
+            return;
+        }
 
-    private void HandlePriceUpdate(PriceUpdateDto price)
-    {
-        if (price.Exchange == "Kraken")
+        // Log exchange combinations for debugging
+        foreach (var opp in batch)
         {
-            krakenPrice = price;
+            Console.WriteLine($"[Index] Opportunity: ExchangeCombinationId='{opp.ExchangeCombinationId}' | {opp.TradingPair} | Profit={opp.EstimatedProfitPercent:F2}%");
         }
-        else if (price.Exchange == "Coinbase")
+
+        // Update current opportunity with the best one from the batch
+        var bestOpportunity = batch
+            .Where(o => o.ViabilityStatus == ViabilityStatus.Viable)
+            .OrderByDescending(o => o.EstimatedProfitPercent)
+            .FirstOrDefault();
+
+        Console.WriteLine($"[Index] Best viable opportunity: {bestOpportunity?.Id.ToString() ?? "none"}");
+        
+        if (bestOpportunity != null)
         {
-            coinbasePrice = price;
+            currentOpportunity = bestOpportunity;
         }
+
+        // Merge batch into opportunity history (keep last 100, most recent first)
+        var updatedHistory = batch.Concat(opportunityHistory)
+            .DistinctBy(o => o.Id)
+            .OrderByDescending(o => o.DetectedAt)
+            .Take(100)
+            .ToList();
+
+        opportunityHistory = updatedHistory;
+        
+        Console.WriteLine($"[Index] Total opportunities in history: {opportunityHistory.Count}");
+
         InvokeAsync(StateHasChanged);
     }
 
     private void HandleConnectionStatus(ExchangeConnectionStatusDto status)
     {
+        Console.WriteLine($"[Index] HandleConnectionStatus: {status.Exchange} - Connected: {status.IsConnected}");
         connectionStatuses[status.Exchange] = status;
+        Console.WriteLine($"[Index] Total exchanges tracked: {connectionStatuses.Count}");
         InvokeAsync(StateHasChanged);
     }
 
     private void HandleOpportunityHistory(IEnumerable<ArbitrageOpportunityDto> history)
     {
-        opportunityHistory = history.ToList();
+        Console.WriteLine($"[Index] HandleOpportunityHistory called with {history.Count()} opportunities");
+        opportunityHistory = history.OrderByDescending(o => o.DetectedAt).ToList();
+        Console.WriteLine($"[Index] opportunityHistory updated. Total: {opportunityHistory.Count}");
         InvokeAsync(StateHasChanged);
     }
 
@@ -213,8 +155,7 @@
 
     public void Dispose()
     {
-        HubConnection.OnOpportunityReceived -= HandleOpportunity;
-        HubConnection.OnPriceUpdateReceived -= HandlePriceUpdate;
+        HubConnection.OnOpportunityBatchReceived -= HandleOpportunityBatch;
         HubConnection.OnConnectionStatusReceived -= HandleConnectionStatus;
         HubConnection.OnOpportunityHistoryReceived -= HandleOpportunityHistory;
         ViewStateService.OnStateChanged -= OnViewStateChanged;

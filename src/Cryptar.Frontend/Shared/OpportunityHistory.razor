@@ -26,9 +26,9 @@ Feature 002 (Phase 4 - T051-T055): OpportunityHistory with filtering, sorting, a
 }
 else
 {
-    <!-- Professional Data Table -->
+    <!-- Professional Data Table (T071: Mobile-friendly with horizontal scroll) -->
     <div class="overflow-x-auto scrollbar-thin">
-        <table class="w-full">
+        <table class="w-full min-w-[800px]">
             <thead class="bg-surface-overlay/50 border-b border-surface-border">
                 <tr>
                     <th class="px-6 py-3 text-left">
@@ -46,16 +46,16 @@ else
                         <span class="data-label">Status</span>
                     </th>
                     <th class="px-6 py-3 text-left">
-                        <span class="data-label">Direction</span>
+                        <span class="data-label">Route</span>
                     </th>
                     <th class="px-6 py-3 text-right">
-                        <span class="data-label">Buy Price</span>
+                        <span class="data-label">Ask</span>
                     </th>
                     <th class="px-6 py-3 text-right">
-                        <span class="data-label">Sell Price</span>
+                        <span class="data-label">Bid</span>
                     </th>
                     <th class="px-6 py-3 text-right">
-                        <span class="data-label">Gross %</span>
+                        <span class="data-label">Spread</span>
                     </th>
                     <th class="px-6 py-3 text-right">
                         <span class="data-label">Net %</span>
@@ -66,7 +66,7 @@ else
                 </tr>
             </thead>
             <tbody class="divide-y divide-surface-border">
-                @foreach (var (opportunity, index) in paginatedOpportunities.Select((o, i) => (o, i)))
+                @foreach (var (opportunity, index) in filteredOpportunities.Select((o, i) => (o, i)))
                 {
                     <tr class="@GetRowClass(opportunity, index) transition-colors duration-150 hover:bg-surface-overlay group">
                         
@@ -147,35 +147,6 @@ else
         </table>
     </div>
 
-    <!-- T053: Pagination Controls -->
-    @if (totalPages > 1)
-    {
-        <div class="px-6 py-4 bg-surface-overlay/30 border-t border-surface-border">
-            <div class="flex items-center justify-between">
-                <div class="text-sm text-dark-400">
-                    Showing @((currentPage - 1) * pageSize + 1) to @Math.Min(currentPage * pageSize, filteredOpportunities.Count) of @filteredOpportunities.Count
-                </div>
-                <div class="flex items-center gap-2">
-                    <button 
-                        class="pagination-btn" 
-                        @onclick="PreviousPage" 
-                        disabled="@(currentPage == 1)">
-                        Previous
-                    </button>
-                    <span class="text-sm text-dark-400">
-                        Page @currentPage of @totalPages
-                    </span>
-                    <button 
-                        class="pagination-btn" 
-                        @onclick="NextPage" 
-                        disabled="@(currentPage == totalPages)">
-                        Next
-                    </button>
-                </div>
-            </div>
-        </div>
-    }
-
     <!-- Summary Stats -->
     @if (filteredOpportunities.Any())
     {
@@ -219,10 +190,7 @@ else
     public List<ArbitrageOpportunityDto> Opportunities { get; set; } = new();
 
     private List<ArbitrageOpportunityDto> filteredOpportunities = new();
-    private List<ArbitrageOpportunityDto> paginatedOpportunities = new();
-    private int currentPage = 1;
-    private int pageSize = 20;
-    private int totalPages = 1;
+    private const int MaxDisplayCount = 25; // Show only last 25
 
     protected override void OnInitialized()
     {
@@ -241,29 +209,29 @@ else
         InvokeAsync(StateHasChanged);
     }
 
-    // T051: Apply filters, T052: Apply sorting, T053: Apply pagination
+    // Apply filters and sorting, then take last 25
     private void ApplyFiltersAndSort()
     {
         var filter = ViewStateService.CurrentState.Filters;
-        currentPage = ViewStateService.CurrentState.PageNumber;
-        pageSize = ViewStateService.CurrentState.PageSize;
 
-        // T051: Filter opportunities
-        filteredOpportunities = Opportunities
+        Console.WriteLine($"[OpportunityHistory] Filtering {Opportunities.Count} opportunities with MinProfitThreshold={filter.MinProfitThreshold}");
+
+        // Filter opportunities
+        var filtered = Opportunities
             .Where(o => filter.Matches(o))
             .ToList();
+        
+        Console.WriteLine($"[OpportunityHistory] After filtering: {filtered.Count} opportunities");
 
-        // T052: Sort opportunities
-        filteredOpportunities = SortOpportunities(filteredOpportunities, filter.SortBy, filter.SortDirection).ToList();
+        // Sort opportunities
+        filtered = SortOpportunities(filtered, filter.SortBy, filter.SortDirection).ToList();
 
-        // T053: Calculate pagination
-        totalPages = (int)Math.Ceiling((double)filteredOpportunities.Count / pageSize);
-        if (currentPage > totalPages) currentPage = Math.Max(1, totalPages);
-
-        paginatedOpportunities = filteredOpportunities
-            .Skip((currentPage - 1) * pageSize)
-            .Take(pageSize)
+        // Take last 25 only
+        filteredOpportunities = filtered
+            .Take(MaxDisplayCount)
             .ToList();
+        
+        Console.WriteLine($"[OpportunityHistory] Displaying {filteredOpportunities.Count} opportunities (max {MaxDisplayCount})");
     }
 
     // T052: Sorting logic
@@ -283,24 +251,6 @@ else
 
         return sortDirection == "Asc" ? sorted : sorted.Reverse();
     }
-
-    // T053: Pagination controls
-    private void PreviousPage()
-    {
-        if (currentPage > 1)
-        {
-            ViewStateService.SetPagination(currentPage - 1);
-        }
-    }
-
-    private void NextPage()
-    {
-        if (currentPage < totalPages)
-        {
-            ViewStateService.SetPagination(currentPage + 1);
-        }
-    }
-
     // Existing styling methods
     private string GetRowClass(ArbitrageOpportunityDto opportunity, int index)
     {

@@ -24,7 +24,7 @@ public class OpportunityDetectionService
         _logger.LogInformation("Spread threshold updated to {Threshold}%", thresholdPercent);
     }
 
-    public async Task<ArbitrageOpportunityDto?> DetectOpportunityAsync(PriceFeed feed)
+    public async Task<List<ArbitrageOpportunityDto>> DetectOpportunityAsync(PriceFeed feed)
     {
         // Feature 002: Get all exchanges with prices for this feed
         var exchanges = feed.GetAvailableExchanges().ToList();
@@ -32,14 +32,14 @@ public class OpportunityDetectionService
         if (exchanges.Count < 2)
         {
             _logger.LogDebug("Cannot detect opportunity - need at least 2 exchanges, found {Count}", exchanges.Count);
-            return null;
+            return new List<ArbitrageOpportunityDto>();
         }
 
         // Get trading pair from first price update (all should have same pair)
         var tradingPair = feed.GetAvailablePairs().FirstOrDefault();
         if (string.IsNullOrEmpty(tradingPair))
         {
-            return null;
+            return new List<ArbitrageOpportunityDto>();
         }
 
         // CRITICAL: Capture snapshot of all exchange prices atomically
@@ -56,11 +56,11 @@ public class OpportunityDetectionService
 
         if (priceSnapshot.Count < 2)
         {
-            return null;
+            return new List<ArbitrageOpportunityDto>();
         }
 
         // Feature 002: Calculate opportunities for all N×N exchange combinations
-        ArbitrageOpportunityDto? bestOpportunity = null;
+        var allOpportunities = new List<ArbitrageOpportunityDto>();
         
         foreach (var buyExchange in priceSnapshot.Keys)
         {
@@ -81,17 +81,13 @@ public class OpportunityDetectionService
                     _spreadThreshold
                 );
 
-                // Select best opportunity (highest spread)
-                if (bestOpportunity == null || opportunity.SpreadPercent > bestOpportunity.SpreadPercent)
-                {
-                    bestOpportunity = opportunity;
-                }
+                allOpportunities.Add(opportunity);
             }
         }
 
-        if (bestOpportunity == null)
+        if (!allOpportunities.Any())
         {
-            return null;
+            return new List<ArbitrageOpportunityDto>();
         }
 
         // CRITICAL: Validate snapshot is still current
@@ -102,21 +98,21 @@ public class OpportunityDetectionService
             if (currentPrice != priceSnapshot[exchange])
             {
                 _logger.LogWarning("⚠️ Price comparison invalidated - {Exchange} price changed during calculation", exchange);
-                return null;
+                return new List<ArbitrageOpportunityDto>();
             }
         }
 
-        // Phase 3.7 + Feature 002: Log best comparison with viability status
-        _logger.LogInformation("Best opportunity: Buy {BuyEx} @ {BuyPrice}, Sell {SellEx} @ {SellPrice}, Spread={Spread}%, Profit={Profit}%, Status={Status}",
-            bestOpportunity.BuyExchange, bestOpportunity.BuyPrice,
-            bestOpportunity.SellExchange, bestOpportunity.SellPrice,
-            bestOpportunity.SpreadPercent, bestOpportunity.EstimatedProfitPercent,
-            bestOpportunity.ViabilityStatus);
+        // Log all opportunities detected
+        _logger.LogInformation("Detected {Count} opportunities for {TradingPair} across {Exchanges} exchanges",
+            allOpportunities.Count, tradingPair, exchanges.Count);
 
-        // Emit event for ALL comparisons (not just viable)
-        OnOpportunityDetected?.Invoke(bestOpportunity);
+        // Emit events for ALL comparisons
+        foreach (var opportunity in allOpportunities)
+        {
+            OnOpportunityDetected?.Invoke(opportunity);
+        }
 
-        return await Task.FromResult(bestOpportunity);
+        return await Task.FromResult(allOpportunities);
     }
 
     private static ArbitrageOpportunityDto CalculateOpportunity(

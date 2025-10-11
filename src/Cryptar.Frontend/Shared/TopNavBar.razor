@@ -1,0 +1,36 @@
+@* Feature 002 (Phase 14 - T119): Top Navigation Bar
+   Sticky header with logo, system status, and user controls *@
+
+<nav class="top-nav-bar">
+    <div class="nav-content">
+        <!-- Left: Logo -->
+        <div class="nav-left">
+            <div class="logo">
+                <svg class="logo-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                <span class="logo-text">CRYPTAR</span>
+            </div>
+        </div>
+
+        <!-- Center: Empty (for future features) -->
+        <div class="nav-center">
+            <!-- Intentionally empty - reserved for future features -->
+        </div>
+
+        <!-- Right: System Status -->
+        <div class="nav-right">
+            <div class="system-status">
+                <div class="status-item">
+                    <div class="status-dot @(IsBackendConnected ? "connected" : "disconnected")"></div>
+                    <span class="status-label">@(IsBackendConnected ? "LIVE" : "OFFLINE")</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav>
+
+@code {
+    [Parameter] public bool IsBackendConnected { get; set; } = true;
+}
+

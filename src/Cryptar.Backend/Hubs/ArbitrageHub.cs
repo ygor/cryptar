@@ -10,6 +10,7 @@ public class ArbitrageHub : Hub
 {
     private readonly KrakenWebSocketClient _krakenClient;
     private readonly CoinbaseWebSocketClient _coinbaseClient;
+    private readonly BitvvoWebSocketClient _bitvavoClient;
     private readonly OpportunityHistory _opportunityHistory;
     private readonly ExchangeHealthService _exchangeHealthService; // Feature 002 (T034)
     private readonly ILogger<ArbitrageHub> _logger;
@@ -17,12 +18,14 @@ public class ArbitrageHub : Hub
     public ArbitrageHub(
         KrakenWebSocketClient krakenClient,
         CoinbaseWebSocketClient coinbaseClient,
+        BitvvoWebSocketClient bitvavoClient,
         OpportunityHistory opportunityHistory,
         ExchangeHealthService exchangeHealthService, // Feature 002 (T034)
         ILogger<ArbitrageHub> logger)
     {
         _krakenClient = krakenClient ?? throw new ArgumentNullException(nameof(krakenClient));
         _coinbaseClient = coinbaseClient ?? throw new ArgumentNullException(nameof(coinbaseClient));
+        _bitvavoClient = bitvavoClient ?? throw new ArgumentNullException(nameof(bitvavoClient));
         _opportunityHistory = opportunityHistory ?? throw new ArgumentNullException(nameof(opportunityHistory));
         _exchangeHealthService = exchangeHealthService ?? throw new ArgumentNullException(nameof(exchangeHealthService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -32,7 +35,7 @@ public class ArbitrageHub : Hub
     {
         _logger.LogInformation("Client connected to SignalR hub: {ConnectionId}", Context.ConnectionId);
 
-        // Send current connection status for both exchanges
+        // Send current connection status for all exchanges
         var krakenStatus = _krakenClient.IsConnected
             ? ExchangeConnectionStatusDto.CreateConnected("Kraken")
             : ExchangeConnectionStatusDto.CreateDisconnected("Kraken", "Not connected");
@@ -41,15 +44,35 @@ public class ArbitrageHub : Hub
             ? ExchangeConnectionStatusDto.CreateConnected("Coinbase")
             : ExchangeConnectionStatusDto.CreateDisconnected("Coinbase", "Not connected");
 
+        var bitvavoStatus = _bitvavoClient.IsConnected
+            ? ExchangeConnectionStatusDto.CreateConnected("Bitvavo")
+            : ExchangeConnectionStatusDto.CreateDisconnected("Bitvavo", "Not connected");
+
         await Clients.Caller.SendAsync("ReceiveConnectionStatus", krakenStatus);
         await Clients.Caller.SendAsync("ReceiveConnectionStatus", coinbaseStatus);
+        await Clients.Caller.SendAsync("ReceiveConnectionStatus", bitvavoStatus);
 
         // Feature 002 (T034): Send initial exchange health for all exchanges
         var allHealth = _exchangeHealthService.GetAllHealth();
+        _logger.LogInformation("Sending exchange health: {Count} exchanges", allHealth.Count);
         foreach (var health in allHealth)
         {
-            await Clients.Caller.SendAsync("ReceiveExchangeHealth", health);
+            var healthDto = new ExchangeHealthDto
+            {
+                ExchangeName = health.ExchangeName,
+                Status = (Cryptar.Shared.DTOs.ConnectionStatus)health.Status,
+                LastUpdateTimestamp = health.LastUpdateTimestamp,
+                AverageLatencyMs = health.AverageLatencyMs,
+                ReconnectionAttempts = health.ReconnectionAttempts,
+                LastErrorMessage = health.LastErrorMessage,
+                HealthScore = health.HealthScore,
+                SubscribedPairs = health.SubscribedPairs
+            };
+            _logger.LogInformation("Sending health for {Exchange}: Status={Status}, Score={Score}", 
+                healthDto.ExchangeName, healthDto.Status, healthDto.HealthScore);
+            await Clients.Caller.SendAsync("ReceiveExchangeHealth", healthDto);
         }
+        _logger.LogInformation("All exchange health sent");
 
         // Send current opportunity history
         var history = _opportunityHistory.GetAll();

@@ -3,6 +3,8 @@ namespace Cryptar.Backend.Services;
 using Cryptar.Backend.Models;
 using Cryptar.Shared.DTOs;
 using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.SignalR;
+using Cryptar.Backend.Hubs;
 
 /// <summary>
 /// Aggregates price updates from multiple exchanges for multiple trading pairs.
@@ -11,14 +13,18 @@ using Microsoft.Extensions.Logging;
 public class PriceAggregationService
 {
     private readonly ILogger<PriceAggregationService> _logger;
+    private readonly IHubContext<ArbitrageHub> _hubContext;
     private readonly PriceFeed _globalFeed = new();
     private readonly TimeSpan _stalenessThreshold = TimeSpan.FromSeconds(5);
 
     public event Action<PriceFeed, string>? OnPriceFeedUpdated; // (feed, tradingPair)
 
-    public PriceAggregationService(ILogger<PriceAggregationService> logger)
+    public PriceAggregationService(
+        ILogger<PriceAggregationService> logger,
+        IHubContext<ArbitrageHub> hubContext)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _hubContext = hubContext ?? throw new ArgumentNullException(nameof(hubContext));
     }
 
     /// <summary>
@@ -54,12 +60,15 @@ public class PriceAggregationService
         _logger.LogInformation("✅ {Exchange} price updated for {TradingPair}",
             priceUpdate.Exchange, priceUpdate.TradingPair);
 
+        // Broadcast price update directly to all connected clients via SignalR
+        await _hubContext.Clients.All.SendAsync("ReceivePriceUpdate", priceUpdate);
+        _logger.LogDebug("📤 Price update broadcasted via SignalR: {Exchange} {TradingPair}",
+            priceUpdate.Exchange, priceUpdate.TradingPair);
+
         // Emit event with trading pair for opportunity detection
         _logger.LogDebug("📢 Emitting PriceFeedUpdated event for {Exchange}/{TradingPair}",
             priceUpdate.Exchange, priceUpdate.TradingPair);
         OnPriceFeedUpdated?.Invoke(_globalFeed, priceUpdate.TradingPair);
-
-        await Task.CompletedTask;
     }
 
     /// <summary>

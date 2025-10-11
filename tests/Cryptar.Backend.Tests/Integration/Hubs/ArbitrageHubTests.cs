@@ -13,6 +13,10 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 
+// Feature 002 (Phase 5): Alias to avoid ambiguous reference with Shared.DTOs
+using BackendExchangeHealth = Cryptar.Backend.Models.ExchangeHealth;
+using BackendConnectionStatus = Cryptar.Backend.Models.ConnectionStatus;
+
 /// <summary>
 /// Integration tests for ArbitrageHub (Feature 002 - Phase 3).
 /// Tests extended functionality: batched updates, exchange health, initial state.
@@ -111,10 +115,10 @@ public class ArbitrageHubTests
             _exchangeHealthService,
             _loggerMock.Object);
 
-        var health = new ExchangeHealth
+        var health = new BackendExchangeHealth
         {
             ExchangeName = "Kraken",
-            Status = ConnectionStatus.Connected,
+            Status = BackendConnectionStatus.Connected,
             AverageLatencyMs = 50.0,
             HealthScore = 100,
             LastUpdateTimestamp = DateTimeOffset.UtcNow
@@ -139,24 +143,24 @@ public class ArbitrageHubTests
             _exchangeHealthService,
             _loggerMock.Object);
 
-        var healthMap = new Dictionary<string, ExchangeHealth>
+        var healthMap = new Dictionary<string, BackendExchangeHealth>
         {
-            ["Kraken"] = new ExchangeHealth
+            ["Kraken"] = new BackendExchangeHealth
             {
                 ExchangeName = "Kraken",
-                Status = ConnectionStatus.Connected,
+                Status = BackendConnectionStatus.Connected,
                 HealthScore = 100
             },
-            ["Coinbase"] = new ExchangeHealth
+            ["Coinbase"] = new BackendExchangeHealth
             {
                 ExchangeName = "Coinbase",
-                Status = ConnectionStatus.Connected,
+                Status = BackendConnectionStatus.Connected,
                 HealthScore = 95
             },
-            ["Bitvavo"] = new ExchangeHealth
+            ["Bitvavo"] = new BackendExchangeHealth
             {
                 ExchangeName = "Bitvavo",
-                Status = ConnectionStatus.Disconnected,
+                Status = BackendConnectionStatus.Disconnected,
                 HealthScore = 0
             }
         };
@@ -189,9 +193,9 @@ public class ArbitrageHubTests
 
         // Assert
         allHealth.Should().HaveCount(3, "all exchanges should have health tracked");
-        allHealth.Should().Contain(h => h.ExchangeName == "Kraken" && h.Status == ConnectionStatus.Connected);
-        allHealth.Should().Contain(h => h.ExchangeName == "Coinbase" && h.Status == ConnectionStatus.Connected);
-        allHealth.Should().Contain(h => h.ExchangeName == "Bitvavo" && h.Status == ConnectionStatus.Disconnected);
+        allHealth.Should().Contain(h => h.ExchangeName == "Kraken" && h.Status == BackendConnectionStatus.Connected);
+        allHealth.Should().Contain(h => h.ExchangeName == "Coinbase" && h.Status == BackendConnectionStatus.Connected);
+        allHealth.Should().Contain(h => h.ExchangeName == "Bitvavo" && h.Status == BackendConnectionStatus.Disconnected);
     }
 
     [Fact]
@@ -230,12 +234,12 @@ public class ArbitrageHubTests
 
         // Assert
         krakenHealth.Should().NotBeNull();
-        krakenHealth!.Status.Should().Be(ConnectionStatus.Connected);
+        krakenHealth!.Status.Should().Be(BackendConnectionStatus.Connected);
         krakenHealth.AverageLatencyMs.Should().BeApproximately(50, 1);
         krakenHealth.HealthScore.Should().Be(100);
 
         coinbaseHealth.Should().NotBeNull();
-        coinbaseHealth!.Status.Should().Be(ConnectionStatus.Connected);
+        coinbaseHealth!.Status.Should().Be(BackendConnectionStatus.Connected);
         coinbaseHealth.AverageLatencyMs.Should().BeApproximately(75, 1);
     }
 

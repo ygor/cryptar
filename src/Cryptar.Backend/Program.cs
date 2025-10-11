@@ -23,11 +23,7 @@ try
     // Use Serilog
     builder.Host.UseSerilog();
 
-    // Configure settings
-    builder.Services.Configure<ExchangeSettings>(
-        builder.Configuration.GetSection(ExchangeSettings.SectionName));
-
-    // Feature 002 (T029): Register configuration loader
+    // Feature 002 (T029 + Phase 15): Register configuration loader for dynamic multi-exchange support
     builder.Services.AddSingleton<ExchangeConfigurationLoader>();
 
     // Register exchange clients as singletons
@@ -49,6 +45,9 @@ try
     // Configure SignalR
     builder.Services.AddSignalR();
 
+    // Configure API Controllers
+    builder.Services.AddControllers();
+
     // Configure CORS for Blazor frontend
     builder.Services.AddCors(options =>
     {
@@ -61,10 +60,9 @@ try
         });
     });
 
-    // Configure background services
+    // Configure background services (no batching - immediate broadcast for lowest latency)
     builder.Services.AddHostedService<ExchangeConnectionService>();
     builder.Services.AddHostedService<OpportunityBroadcastService>();
-    builder.Services.AddHostedService<OpportunityBatchingService>(); // Feature 002 (T032): Batching service
 
     var app = builder.Build();
 
@@ -73,6 +71,9 @@ try
     app.UseSerilogRequestLogging();
 
     app.UseCors("BlazorPolicy");
+
+    // Map API Controllers
+    app.MapControllers();
 
     // Map SignalR hub
     app.MapHub<ArbitrageHub>("/arbitrageHub");

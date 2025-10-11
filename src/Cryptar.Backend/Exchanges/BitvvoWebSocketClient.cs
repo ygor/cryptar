@@ -11,8 +11,20 @@ using Polly.Retry;
 
 public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
 {
+    /// <summary>
+    /// Feature 002 Phase 15.1: Tracks incremental ticker state for a trading pair
+    /// Bitvavo sends bid/ask separately, so we cache state per trading pair
+    /// </summary>
+    private class TickerState
+    {
+        public decimal? Bid { get; set; }
+        public decimal? Ask { get; set; }
+        public long? Timestamp { get; set; } // Set from message or current time
+    }
+
     private readonly ILogger<BitvvoWebSocketClient> _logger;
     private readonly ConcurrentDictionary<string, bool> _subscriptions = new();
+    private readonly ConcurrentDictionary<string, TickerState> _tickerStates = new(); // Phase 15.1: Stateful price tracking
     private readonly AsyncRetryPolicy _reconnectionPolicy;
     private ClientWebSocket? _webSocket;
     private CancellationTokenSource? _receiveCts;
@@ -290,26 +302,20 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
         }
     }
 
+    /// <summary>
+    /// Phase 15.1: Parses incremental Bitvavo ticker updates
+    /// Bitvavo sends bid/ask separately, so we cache state and emit PriceUpdate when both are available
+    /// </summary>
     private bool TryParseTickerMessage(JsonElement root, out PriceUpdateDto priceUpdate)
     {
         priceUpdate = new PriceUpdateDto();
 
         try
         {
-            // Required fields per Bitvavo contract
+            // Market is always required
             if (!root.TryGetProperty("market", out var marketElement))
                 return false;
 
-            if (!root.TryGetProperty("bestBid", out var bidElement))
-                return false;
-
-            if (!root.TryGetProperty("bestAsk", out var askElement))
-                return false;
-
-            if (!root.TryGetProperty("timestamp", out var timestampElement))
-                return false;
-
-            // Parse values
             var market = marketElement.GetString();
             if (string.IsNullOrEmpty(market))
                 return false;
@@ -317,31 +323,88 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
             // Convert Bitvavo format (BTC-EUR) to normalized format (BTC/EUR)
             var normalizedPair = market.Replace("-", "/");
 
-            // Parse bid/ask (Bitvavo uses string format)
-            decimal bid = ParseDecimal(bidElement);
-            decimal ask = ParseDecimal(askElement);
+            // Get or create ticker state for this trading pair
+            var state = _tickerStates.GetOrAdd(normalizedPair, _ => new TickerState());
 
-            // Parse Unix timestamp in milliseconds
-            long timestampMs = timestampElement.GetInt64();
-            var timestamp = DateTimeOffset.FromUnixTimeMilliseconds(timestampMs);
+            // Update state with any fields present in this message
+            bool stateUpdated = false;
+
+            if (root.TryGetProperty("bestBid", out var bidElement))
+            {
+                decimal bid = ParseDecimal(bidElement);
+                if (bid > 0)
+                {
+                    state.Bid = bid;
+                    stateUpdated = true;
+                    _logger.LogTrace("🟠 Bitvavo: Updated bid for {Pair}: {Bid}", normalizedPair, bid);
+                }
+            }
+
+            if (root.TryGetProperty("bestAsk", out var askElement))
+            {
+                decimal ask = ParseDecimal(askElement);
+                if (ask > 0)
+                {
+                    state.Ask = ask;
+                    stateUpdated = true;
+                    _logger.LogTrace("🟠 Bitvavo: Updated ask for {Pair}: {Ask}", normalizedPair, ask);
+                }
+            }
+
+            // Phase 15.1: Bitvavo doesn't send timestamp in every incremental update
+            // Use timestamp if provided, otherwise use current time
+            if (root.TryGetProperty("timestamp", out var timestampElement))
+            {
+                state.Timestamp = timestampElement.GetInt64();
+            }
+            else if (stateUpdated)
+            {
+                // Use current time for incremental updates without timestamp
+                state.Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            }
+
+            // If no fields were updated, this isn't a useful ticker message
+            if (!stateUpdated)
+                return false;
+
+            // Only emit PriceUpdate when we have complete data (bid + ask)
+            // Note: Timestamp is always set (either from message or current time)
+            if (!state.Bid.HasValue || !state.Ask.HasValue)
+            {
+                _logger.LogTrace("🟠 Bitvavo: Incomplete data for {Pair} (Bid: {Bid}, Ask: {Ask})",
+                    normalizedPair, state.Bid?.ToString() ?? "null", state.Ask?.ToString() ?? "null");
+                return false;
+            }
 
             // Validate contract invariants
-            if (bid <= 0 || ask <= 0 || ask < bid)
+            if (state.Ask < state.Bid)
+            {
+                _logger.LogWarning("🟠 Bitvavo: Invalid spread for {Pair}: Ask ({Ask}) < Bid ({Bid})",
+                    normalizedPair, state.Ask, state.Bid);
                 return false;
+            }
+
+            // Emit complete price update
+            // Note: We've already validated HasCompletePriceData, so these values are guaranteed to be present
+            var timestamp = DateTimeOffset.FromUnixTimeMilliseconds(state.Timestamp!.Value);
 
             priceUpdate = new PriceUpdateDto
             {
                 Exchange = Exchange,
                 TradingPair = normalizedPair,
-                BidPrice = bid,
-                AskPrice = ask,
+                BidPrice = state.Bid!.Value,
+                AskPrice = state.Ask!.Value,
                 Timestamp = timestamp
             };
 
+            _logger.LogDebug("💰 Bitvavo: Complete price for {Pair}: Bid={Bid}, Ask={Ask}",
+                normalizedPair, state.Bid, state.Ask);
+
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogWarning(ex, "🟠 Bitvavo: Error parsing ticker message");
             return false;
         }
     }
