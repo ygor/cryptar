@@ -340,3 +340,345 @@ Task: "Update architecture documentation"
 
 **Success criteria**: All 72 tasks complete, all tests pass, <100ms end-to-end latency validated, constitutional compliance verified.
 
+---
+
+## Phase 3.7: Continuous Stream Enhancement ✅ COMPLETE (2025-10-11)
+
+**Context**: Spec updated to show ALL price comparisons (not just viable opportunities ≥0.3%) with three-tier color coding and high-frequency updates.
+
+**Key Changes**:
+1. Track all price comparisons on every exchange update
+2. Add viability status enum: Viable (≥0.3% + profit), NonViable (<0.3% + profit), Loss (negative profit)
+3. Display all comparisons with green/gray/red color coding
+4. Maintain rolling window of 10 (newest first)
+5. Update entity naming (ArbitrageOpportunity → PriceComparison where appropriate)
+
+### Backend: Data Model & Logic Updates ✅
+
+- [x] T301: [P] Add `ViabilityStatus` enum to `src/Cryptar.Shared/DTOs/ArbitrageOpportunityDto.cs`: `Viable`, `NonViable`, `Loss` with calculation method
+- [x] T302: [P] Add unit tests for viability status calculation in `tests/Cryptar.Backend.Tests/Unit/Models/ArbitrageOpportunityTests.cs`: test viable (0.5% spread), non-viable (0.2% spread), loss (0.05% spread with high fees)
+- [x] T303: Update `src/Cryptar.Backend/Services/OpportunityDetectionService.cs`: Remove 0.3% filtering in `DetectOpportunityAsync`, add viability status to all comparisons
+- [x] T304: Update unit tests in `tests/Cryptar.Backend.Tests/Unit/Services/OpportunityDetectionTests.cs`: Verify all comparisons are tracked regardless of spread, viability status correctly set
+- [x] T305: Update `src/Cryptar.Backend/Services/OpportunityHistoryService.cs`: Store all comparisons (not just viable), maintain newest-first ordering
+- [x] T306: Update tests in `tests/Cryptar.Backend.Tests/Unit/Services/OpportunityHistoryTests.cs`: Verify mixed viable/non-viable/loss comparisons stored and ordered correctly
+
+### Frontend: UI Updates for Three-Tier Display ✅
+
+- [x] T307: [P] Update `src/Cryptar.Frontend/Styles/app.css`: Add CSS classes for three-tier color coding: `.comparison-viable` (green), `.comparison-nonviable` (gray), `.comparison-loss` (red)
+- [x] T308: Update `src/Cryptar.Frontend/Shared/OpportunityCard.razor`: Add conditional CSS classes based on `ViabilityStatus`, display status badge
+- [x] T309: Update `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`: Apply three-tier color coding to all rows, add legend for color meanings
+- [x] T310: Update `src/Cryptar.Frontend/Pages/Index.razor`: Update title/description to "Price Comparison Stream" from "Arbitrage Opportunities", clarify that all comparisons shown
+- [x] T311: Run Tailwind CSS build: `cd src/Cryptar.Frontend && npm run build:css`
+
+### Testing & Validation ✅
+
+- [x] T312: [P] Add contract test in `tests/Cryptar.Backend.Tests/Contract/OpportunityDtoTests.cs`: Verify ViabilityStatus serialization for SignalR
+- [x] T313: Update integration tests in `tests/Cryptar.Backend.Tests/Integration/SignalRHubTests.cs`: Verify all comparison types broadcast correctly (viable, non-viable, loss)
+- [x] T314: Manual validation: Start app, verify all comparisons appear with correct colors, newest at top, smooth updates without filtering
+
+### Documentation Updates ✅
+
+- [x] T315: [P] Update `README.md`: Change "Arbitrage Opportunity Detection" section to "Continuous Price Comparison Stream", document three-tier system
+- [x] T316: [P] Update `specs/001-show-realtime-arbitrage/plan.md`: Note Phase 3.7 completion, link to updated behavior
+- [x] T317: Update inline code comments: Clarify "opportunity" vs "comparison" terminology where appropriate
+
+---
+
+## Phase 3.7 Summary
+
+**17 new tasks** for continuous stream enhancement:
+- 6 backend tasks (data model + logic)
+- 5 frontend tasks (UI + styling)
+- 3 testing tasks
+- 3 documentation tasks
+
+**Parallel opportunities**: T301-T302, T307, T312, T315-T316 can run in parallel
+
+**Critical path**: T303 → T304 → T308 → T313 → T314 (backend logic → UI display → validation)
+
+**Success criteria**: 
+- All price comparisons visible in stream (not filtered)
+- Three-tier color coding working (green/gray/red)
+- Newest-first ordering maintained
+- All existing tests updated and passing
+- UI smooth at high frequency (1000+ updates/sec)
+
+---
+
+## Phase 3.8: UI Polish & Profit Display Improvements ✅ COMPLETE (2025-10-11)
+
+**Context**: User feedback on current UI - improve profit display clarity and fix rendering bug in current opportunity card.
+
+**Key Issues**:
+1. Recent Price Comparisons table shows percentages (Gross %, Net %) but absolute EUR values would be more useful
+2. Current Opportunity card shows literal template string for fees instead of actual values
+
+**Scope**: Frontend UI updates only (no backend changes needed)
+
+**Completed**: 2025-10-11 | **Duration**: ~10 minutes | **Build**: 0 warnings, 0 errors ✅
+
+---
+
+### Issue 1: Recent Price Comparisons - Show Absolute Profits
+
+**Problem**: Table currently shows "Gross %" and "Net %" columns, but traders need to see actual EUR profit amounts.
+
+**Solution**: Update `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`:
+- Change "Gross %" column header to "Gross Profit" 
+- Display absolute gross profit in EUR (e.g., "€247.50")
+- Change "Net %" column header to "Net Profit"
+- Display absolute net profit in EUR (e.g., "€70.00")
+- Keep final "Net %" column showing percentage for relative comparison
+
+**Current columns**:
+```
+Time | Status | Direction | Buy Price | Sell Price | Gross % | Net % | Profit/BTC
+```
+
+**New columns**:
+```
+Time | Status | Direction | Buy Price | Sell Price | Gross Profit | Net Profit | Net %
+```
+
+- [x] T318: Update `src/Cryptar.Frontend/Shared/OpportunityHistory.razor` table headers: Replace "Gross %" with "Gross Profit", replace "Net %" with "Net Profit", add new "Net %" column at end
+- [x] T319: Update table body in `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`: Display `opportunity.GrossProfitPercent` as absolute EUR value (calculate from spread), display `opportunity.ProfitPerBtc` as "Net Profit" in EUR, show `opportunity.NetProfitPercent` as percentage in final column
+- [x] T320: Update summary stats in `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`: Ensure "Avg Net Profit" and "Best Net Profit" still show percentages, "Total Potential" shows EUR sum
+
+### Issue 2: Current Opportunity Card - Fix Fee Display Bug
+
+**Problem**: Current opportunity card shows literal template string: `Kraken Fee (Kraken == "Kraken" ? "0.26%" : "0.60%")` instead of actual fee value.
+
+**Root Cause**: Likely using wrong Razor syntax or logic error in conditional rendering.
+
+**Solution**: Fix the conditional logic in `src/Cryptar.Frontend/Shared/OpportunityCard.razor` to properly evaluate and display exchange fees.
+
+**Expected display**:
+- If buying from Kraken: "Kraken Fee: 0.26%"
+- If buying from Coinbase: "Coinbase Fee: 0.60%"
+- If selling to Kraken: "Kraken Fee: 0.26%"
+- If selling to Coinbase: "Coinbase Fee: 0.60%"
+
+- [x] T321: Fix fee display logic in `src/Cryptar.Frontend/Shared/OpportunityCard.razor`: Locate the buggy fee display code, correct Razor syntax to properly evaluate `@(opportunity.BuyFrom == "Kraken" ? "0.26%" : "0.60%")`, ensure both buy and sell fees display correctly
+
+### Testing & Validation
+
+- [x] T322: Manual validation: Start app, verify recent comparisons table shows EUR profit amounts and percentages in correct columns, verify current opportunity card shows proper fee percentages (not template strings), check alignment and formatting
+
+---
+
+## Phase 3.8 Summary ✅
+
+**5 tasks completed** for UI polish:
+- 3 tasks for profit display improvements (absolute values + percentages)
+- 1 task for fee display bug fix
+- 1 task for manual validation
+
+**Parallel opportunities**: T318-T321 can all be done in parallel (different sections of same files)
+
+**Critical path**: T318 → T319 → T322 (table structure → data display → validation)
+
+**Success criteria achieved**: ✅
+- Recent comparisons show gross/net profit in EUR with clear column labels ✅
+- Final column shows net profit percentage for comparison ✅
+- Current opportunity card shows correct fee percentages (e.g., "0.26%", "0.60%") ✅
+- No literal template strings visible in UI ✅
+- Table alignment maintained with new column structure ✅
+
+**Changes Made**:
+- **OpportunityHistory.razor**: Updated table headers and body to show "Gross Profit" (EUR), "Net Profit" (EUR), and "Net %" (percentage) columns
+- **OpportunityCard.razor**: Fixed Razor syntax bug - changed `@Opportunity.BuyFrom == "Kraken" ? ...` to `@(Opportunity.BuyFrom == "Kraken" ? ...)` to properly evaluate conditional expressions
+
+---
+
+## Phase 3.9: UI Adjustments - Revert Columns & Fix Profit Color ✅ COMPLETE (2025-10-11)
+
+**Context**: User feedback after Phase 3.8 - revert table columns to original layout and fix incorrect profit color coding.
+
+**Key Issues**:
+1. Recent Price Comparisons table changes (Phase 3.8) should be reverted to original columns
+2. Current Opportunity card shows profit/BTC in green even when negative (incorrect color)
+3. Fee breakdown should be simplified to show only total fees
+
+**Scope**: Frontend UI updates only (no backend changes needed)
+
+**Completed**: 2025-10-11 | **Duration**: ~5 minutes | **Build**: 0 warnings, 0 errors ✅
+
+---
+
+### Issue 1: Revert Recent Price Comparisons Table to Original Columns
+
+**Problem**: Phase 3.8 changed table columns to show EUR values, but user prefers original percentage-based display.
+
+**Solution**: Revert `src/Cryptar.Frontend/Shared/OpportunityHistory.razor` to pre-Phase 3.8 state.
+
+**Phase 3.8 columns** (current, to be reverted):
+```
+Time | Status | Direction | Buy Price | Sell Price | Gross Profit | Net Profit | Net %
+                                                           (EUR)         (EUR)      (%)
+```
+
+**Original columns** (restore to this):
+```
+Time | Status | Direction | Buy Price | Sell Price | Gross % | Net % | Profit/BTC
+                                                         (%)      (%)      (EUR)
+```
+
+- [x] T323: Revert table headers in `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`: Change "Gross Profit" back to "Gross %", change "Net Profit" back to "Net %", remove final "Net %" column, restore "Profit/BTC" as last column
+- [x] T324: Revert table body in `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`: Display `opportunity.GrossProfitPercent` as percentage (not EUR), display `opportunity.NetProfitPercent` as percentage (not EUR), display `opportunity.ProfitPerBtc` as EUR in final column
+
+### Issue 2: Fix Profit/BTC Color in Current Opportunity Card
+
+**Problem**: The "Profit / BTC" metric in the Current Opportunity card always shows green (`text-profit`), even when the value is negative. Negative profits should show red.
+
+**Current code** (incorrect):
+```razor
+<div class="metric">
+    <span class="metric-label">Profit / BTC</span>
+    <span class="metric-value text-profit">
+        €@Opportunity.ProfitPerBtc.ToString("N2")
+    </span>
+</div>
+```
+
+**Expected behavior**:
+- Positive profit (>0): Green (`text-profit`)
+- Negative profit (<0): Red (`text-loss`)
+- Zero profit (=0): Gray (`text-dark-300`)
+
+**Solution**: Use conditional color class based on `Opportunity.ProfitPerBtc` value.
+
+- [x] T325: Fix profit/BTC color logic in `src/Cryptar.Frontend/Shared/OpportunityCard.razor`: Replace hardcoded `text-profit` with `@GetSpreadClass(Opportunity.ProfitPerBtc)` (existing method handles positive/negative/zero)
+
+### Issue 3: Simplify Fee Breakdown - Show Only Total Fees
+
+**Problem**: Current Opportunity card shows detailed fee breakdown with individual buy fee and sell fee rows. User only needs to see the total fees.
+
+**Current display** (too detailed):
+```
+Fee Breakdown
+  Kraken Fee (0.26%)    -€130.00
+  Coinbase Fee (0.60%)  -€300.00
+  Total Fees            -€430.00
+```
+
+**Desired display** (simplified):
+```
+Total Fees             -€430.00
+```
+
+**Solution**: Remove the individual fee rows in `src/Cryptar.Frontend/Shared/OpportunityCard.razor`, keep only the total fees row.
+
+- [x] T327: Simplify fee breakdown in `src/Cryptar.Frontend/Shared/OpportunityCard.razor`: Remove the two individual fee rows (buy fee and sell fee), keep only the "Total Fees" row, remove the "Fee Breakdown" header
+
+### Testing & Validation
+
+- [x] T328: Manual validation: Start app, verify recent comparisons table shows original columns (Gross %, Net %, Profit/BTC), verify current opportunity card shows red color for negative profits (green for positive), verify fee section shows only total fees (no individual breakdown)
+
+---
+
+## Phase 3.9 Summary ✅
+
+**5 tasks completed** for UI adjustments:
+- 2 tasks to revert Phase 3.8 table column changes
+- 1 task to fix profit color logic
+- 1 task to simplify fee breakdown display
+- 1 task for manual validation
+
+**Parallel opportunities**: T323-T327 can all be done in parallel (different sections of same files)
+
+**Critical path**: T323 → T324 → T328 (table structure → data display → validation)
+
+**Success criteria achieved**: ✅
+- Recent comparisons table restored to original columns (Gross %, Net %, Profit/BTC) ✅
+- Current opportunity card shows correct color for profit/BTC (green for positive, red for negative) ✅
+- Fee breakdown simplified to show only total fees (no individual buy/sell fee rows) ✅
+- No regression in other UI elements ✅
+
+**Changes Made**:
+- **OpportunityHistory.razor**: Reverted table headers and body to show "Gross %", "Net %", and "Profit/BTC" (original percentage-based display)
+- **OpportunityCard.razor**: 
+  - Fixed profit/BTC color using `@GetSpreadClass(Opportunity.ProfitPerBtc)` for conditional green/red/gray coloring
+  - Removed individual fee breakdown rows (buy fee, sell fee), kept only "Total Fees" row
+
+---
+
+## Phase 3.10: Color Fixes - Summary Stats & Gross Spread ✅ COMPLETE (2025-10-11)
+
+**Context**: User feedback after Phase 3.9 - additional color coding issues found in summary statistics and table cells.
+
+**Key Issues**:
+1. Summary stats ("Best Net Profit" and "Total Potential") show green even when negative
+2. Gross % in recent opportunities table shows positive values but colored red (incorrect)
+
+**Scope**: Frontend UI updates only (no backend changes needed)
+
+**Completed**: 2025-10-11 | **Duration**: ~5 minutes | **Build**: 0 warnings, 0 errors ✅
+
+---
+
+### Issue 1: Fix Summary Stats Colors (Best Net Profit & Total Potential)
+
+**Problem**: In the Recent Price Comparisons summary section, "Best Net Profit" and "Total Potential" always show green (`text-profit`), even when the values are negative.
+
+**Current code** (incorrect):
+```razor
+<span class="text-lg font-mono font-semibold text-profit tabular">
+    @GetBestNetProfit().ToString("F2")%
+</span>
+```
+
+**Expected behavior**:
+- **Positive** (>0): Green (`text-profit`)
+- **Negative** (<0): Red (`text-loss`)
+- **Zero** (=0): Gray (`text-dark-300`)
+
+**Solution**: Use conditional color class based on method return values.
+
+- [x] T329: Fix "Best Net Profit" color in `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`: Replace hardcoded `text-profit` with conditional class `@GetBestProfitClass()` based on `GetBestNetProfit()` value
+- [x] T330: Fix "Total Potential" color in `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`: Replace hardcoded `text-profit` with conditional class `@GetTotalProfitClass()` based on `GetTotalPotentialProfit()` value
+
+### Issue 2: Fix Gross % Color in Recent Opportunities Table
+
+**Problem**: The "Gross %" column in the Recent Price Comparisons table shows positive values (e.g., "+0.99%") but they are colored red, which incorrectly suggests a loss.
+
+**Root Cause**: The `GetValueClass(opportunity.ViabilityStatus)` method colors based on overall viability status (which may be "Loss" if fees exceed spread), not the gross spread value itself. Gross spread should always be green when positive, regardless of net viability.
+
+**Current behavior**:
+- Gross %: 0.99% (positive) → Colored RED ❌ (because viability is "Loss")
+- Expected: 0.99% (positive) → Should be GREEN ✅
+
+**Solution**: Use direct value-based coloring for Gross %, not viability-based coloring.
+
+- [x] T331: Fix Gross % color logic in `src/Cryptar.Frontend/Shared/OpportunityHistory.razor`: Replace `@GetValueClass(opportunity.ViabilityStatus)` with `@GetSpreadClass(opportunity.GrossProfitPercent)` for value-based coloring (positive = green, negative = red, zero = gray)
+
+### Testing & Validation
+
+- [x] T332: Manual validation: Start app, verify "Best Net Profit" shows red for negative values, verify "Total Potential" shows red for negative values, verify Gross % shows green for positive spreads (even in loss scenarios)
+
+---
+
+## Phase 3.10 Summary ✅
+
+**4 tasks completed** for color fixes:
+- 2 tasks to fix summary stats colors (Best Net Profit, Total Potential)
+- 1 task to fix Gross % color in table
+- 1 task for manual validation
+
+**Parallel opportunities**: T329-T331 can all be done in parallel (different sections of same file)
+
+**Critical path**: T329 → T330 → T331 → T332 (summary stats → table column → validation)
+
+**Success criteria achieved**: ✅
+- "Best Net Profit" shows correct color (green for positive, red for negative) ✅
+- "Total Potential" shows correct color (green for positive, red for negative) ✅
+- Gross % shows green for positive spreads (regardless of overall viability status) ✅
+- Color logic is clear and intuitive for users ✅
+
+**Changes Made**:
+- **OpportunityHistory.razor**: 
+  - Added `GetBestProfitClass()` helper method for "Best Net Profit" conditional coloring
+  - Added `GetTotalProfitClass()` helper method for "Total Potential" conditional coloring
+  - Added `GetSpreadClass(decimal)` helper method for value-based spread coloring
+  - Changed Gross % from viability-based (`GetValueClass`) to value-based (`GetSpreadClass`) coloring
+  - All color logic now correctly reflects positive (green), negative (red), or zero (gray) values
+

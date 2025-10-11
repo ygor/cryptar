@@ -43,7 +43,8 @@ public class OpportunityDetectionService
             sellExchange: "Coinbase",
             buyPrice: krakenSnapshot.AskPrice,
             sellPrice: coinbaseSnapshot.BidPrice,
-            feed.TradingPair
+            feed.TradingPair,
+            _spreadThreshold
         );
 
         var coinbaseToKraken = CalculateOpportunity(
@@ -51,37 +52,34 @@ public class OpportunityDetectionService
             sellExchange: "Kraken",
             buyPrice: coinbaseSnapshot.AskPrice,
             sellPrice: krakenSnapshot.BidPrice,
-            feed.TradingPair
+            feed.TradingPair,
+            _spreadThreshold
         );
 
-        // Select the opportunity with higher spread
-        var bestOpportunity = krakenToCoinbase.SpreadPercent > coinbaseToKraken.SpreadPercent
+        // Select the comparison with higher spread (best direction to trade)
+        var bestComparison = krakenToCoinbase.SpreadPercent > coinbaseToKraken.SpreadPercent
             ? krakenToCoinbase
             : coinbaseToKraken;
 
-        // Check if meets threshold
-        if (!bestOpportunity.MeetsThreshold(_spreadThreshold))
-        {
-            return null;
-        }
-
         // CRITICAL: Validate snapshot is still current
-        // If either price has been updated since we captured the snapshot, this opportunity is stale
+        // If either price has been updated since we captured the snapshot, this comparison is stale
         if (feed.KrakenPrice != krakenSnapshot || feed.CoinbasePrice != coinbaseSnapshot)
         {
-            _logger.LogWarning("⚠️ Opportunity invalidated - prices changed during calculation");
+            _logger.LogWarning("⚠️ Price comparison invalidated - prices changed during calculation");
             return null;
         }
 
-        _logger.LogInformation("Opportunity detected: Buy {BuyEx} @ {BuyPrice}, Sell {SellEx} @ {SellPrice}, Spread={Spread}%, Profit={Profit}%",
-            bestOpportunity.BuyExchange, bestOpportunity.BuyPrice,
-            bestOpportunity.SellExchange, bestOpportunity.SellPrice,
-            bestOpportunity.SpreadPercent, bestOpportunity.EstimatedProfitPercent);
+        // Phase 3.7: Log all comparisons with viability status
+        _logger.LogInformation("Price comparison: Buy {BuyEx} @ {BuyPrice}, Sell {SellEx} @ {SellPrice}, Spread={Spread}%, Profit={Profit}%, Status={Status}",
+            bestComparison.BuyExchange, bestComparison.BuyPrice,
+            bestComparison.SellExchange, bestComparison.SellPrice,
+            bestComparison.SpreadPercent, bestComparison.EstimatedProfitPercent,
+            bestComparison.ViabilityStatus);
 
-        // Emit event
-        OnOpportunityDetected?.Invoke(bestOpportunity);
+        // Emit event for ALL comparisons (not just viable)
+        OnOpportunityDetected?.Invoke(bestComparison);
 
-        return await Task.FromResult(bestOpportunity);
+        return await Task.FromResult(bestComparison);
     }
 
     private static ArbitrageOpportunityDto CalculateOpportunity(
@@ -89,7 +87,8 @@ public class OpportunityDetectionService
         string sellExchange,
         decimal buyPrice,
         decimal sellPrice,
-        string tradingPair)
+        string tradingPair,
+        decimal spreadThreshold)
     {
         var spread = ArbitrageOpportunityDto.CalculateSpreadPercent(buyPrice, sellPrice);
 
@@ -111,6 +110,13 @@ public class OpportunityDetectionService
         var grossProfit = sellPrice - buyPrice;
         var profitPerBtc = grossProfit - buyFeeAmount - sellFeeAmount;
 
+        // Phase 3.7: Calculate viability status
+        var viabilityStatus = ArbitrageOpportunityDto.CalculateViabilityStatus(
+            spread,
+            netProfit,
+            spreadThreshold
+        );
+
         return new ArbitrageOpportunityDto
         {
             Id = Guid.NewGuid(),
@@ -124,7 +130,8 @@ public class OpportunityDetectionService
             ProfitPerBtc = profitPerBtc,
             BuyFeeAmount = buyFeeAmount,
             SellFeeAmount = sellFeeAmount,
-            DetectedAt = DateTimeOffset.UtcNow
+            DetectedAt = DateTimeOffset.UtcNow,
+            ViabilityStatus = viabilityStatus
         };
     }
 }

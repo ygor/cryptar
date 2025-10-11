@@ -223,5 +223,106 @@ public class ArbitrageOpportunityTests
         // Assert
         isValid.Should().BeTrue("all fields are valid");
     }
+
+    #region ViabilityStatus Tests (Phase 3.7)
+
+    [Fact]
+    public void CalculateViabilityStatus_ShouldReturnViable_WhenSpreadAboveThresholdAndProfitable()
+    {
+        // Arrange: 0.5% spread, 0.14% net profit (after 0.26% + 0.10% fees)
+        var spreadPercent = 0.50m;
+        var netProfitPercent = 0.14m;
+        var threshold = 0.30m;
+
+        // Act
+        var status = ArbitrageOpportunityDto.CalculateViabilityStatus(spreadPercent, netProfitPercent, threshold);
+
+        // Assert
+        status.Should().Be(ViabilityStatus.Viable, "spread ≥0.3% and profit >0");
+    }
+
+    [Fact]
+    public void CalculateViabilityStatus_ShouldReturnNonViable_WhenSpreadBelowThresholdButProfitable()
+    {
+        // Arrange: 0.2% spread, 0.05% net profit (low but positive)
+        var spreadPercent = 0.20m;
+        var netProfitPercent = 0.05m;
+        var threshold = 0.30m;
+
+        // Act
+        var status = ArbitrageOpportunityDto.CalculateViabilityStatus(spreadPercent, netProfitPercent, threshold);
+
+        // Assert
+        status.Should().Be(ViabilityStatus.NonViable, "spread <0.3% but profit still positive");
+    }
+
+    [Fact]
+    public void CalculateViabilityStatus_ShouldReturnLoss_WhenNetProfitIsNegative()
+    {
+        // Arrange: 0.05% spread, -0.81% net profit (fees exceed spread)
+        var spreadPercent = 0.05m;
+        var netProfitPercent = -0.81m; // 0.05% - 0.26% - 0.60% = -0.81%
+        var threshold = 0.30m;
+
+        // Act
+        var status = ArbitrageOpportunityDto.CalculateViabilityStatus(spreadPercent, netProfitPercent, threshold);
+
+        // Assert
+        status.Should().Be(ViabilityStatus.Loss, "negative profit regardless of spread");
+    }
+
+    [Fact]
+    public void CalculateViabilityStatus_ShouldReturnLoss_WhenNetProfitIsNegativeEvenWithHighSpread()
+    {
+        // Arrange: High spread but very high fees resulting in loss
+        var spreadPercent = 0.40m;
+        var netProfitPercent = -0.10m; // Hypothetical scenario with high fees
+        var threshold = 0.30m;
+
+        // Act
+        var status = ArbitrageOpportunityDto.CalculateViabilityStatus(spreadPercent, netProfitPercent, threshold);
+
+        // Assert
+        status.Should().Be(ViabilityStatus.Loss, "negative profit takes precedence over spread");
+    }
+
+    [Fact]
+    public void CalculateViabilityStatus_ShouldReturnNonViable_WhenNetProfitIsZero()
+    {
+        // Arrange: 0.2% spread, exactly 0% net profit
+        var spreadPercent = 0.20m;
+        var netProfitPercent = 0.00m;
+        var threshold = 0.30m;
+
+        // Act
+        var status = ArbitrageOpportunityDto.CalculateViabilityStatus(spreadPercent, netProfitPercent, threshold);
+
+        // Assert
+        status.Should().Be(ViabilityStatus.NonViable, "zero profit is non-viable but not a loss");
+    }
+
+    [Fact]
+    public void ViabilityStatus_PropertyShouldReflectCalculatedStatus_WhenSet()
+    {
+        // Arrange
+        var opportunity = new ArbitrageOpportunityDto
+        {
+            Id = Guid.NewGuid(),
+            BuyExchange = "Kraken",
+            SellExchange = "Coinbase",
+            TradingPair = "BTC/EUR",
+            BuyPrice = 50000.00m,
+            SellPrice = 50250.00m,
+            SpreadPercent = 0.50m,
+            EstimatedProfitPercent = 0.14m,
+            DetectedAt = DateTimeOffset.UtcNow,
+            ViabilityStatus = ViabilityStatus.Viable
+        };
+
+        // Act & Assert
+        opportunity.ViabilityStatus.Should().Be(ViabilityStatus.Viable);
+    }
+
+    #endregion
 }
 

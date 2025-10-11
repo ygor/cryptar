@@ -3,6 +3,9 @@ namespace Cryptar.Backend.Models;
 using System.Collections.Concurrent;
 using Cryptar.Shared.DTOs;
 
+/// <summary>
+/// Circular buffer for storing price comparisons (Phase 3.7: includes viable, non-viable, and loss comparisons)
+/// </summary>
 public class OpportunityHistory
 {
     private readonly ConcurrentQueue<ArbitrageOpportunityDto> _queue = new();

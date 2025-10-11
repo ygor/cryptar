@@ -1,5 +1,26 @@
 namespace Cryptar.Shared.DTOs;
 
+/// <summary>
+/// Viability status for price comparisons based on spread and profitability
+/// </summary>
+public enum ViabilityStatus
+{
+    /// <summary>
+    /// Spread ≥0.3% with positive net profit - actionable opportunity
+    /// </summary>
+    Viable,
+    
+    /// <summary>
+    /// Spread <0.3% but still positive profit - below threshold but not a loss
+    /// </summary>
+    NonViable,
+    
+    /// <summary>
+    /// Negative net profit (fees exceed spread) - would result in loss
+    /// </summary>
+    Loss
+}
+
 public class ArbitrageOpportunityDto
 {
     public Guid Id { get; set; }
@@ -33,6 +54,9 @@ public class ArbitrageOpportunityDto
     public decimal TotalFeesAmount => BuyFeeAmount + SellFeeAmount;
     
     public DateTimeOffset DetectedAt { get; set; }
+    
+    // Viability status (Phase 3.7: continuous stream enhancement)
+    public ViabilityStatus ViabilityStatus { get; set; }
 
     public static decimal CalculateSpreadPercent(decimal buyPrice, decimal sellPrice)
     {
@@ -43,6 +67,31 @@ public class ArbitrageOpportunityDto
     public static decimal CalculateNetProfitPercent(decimal spreadPercent, decimal buyFeePercent, decimal sellFeePercent)
     {
         return spreadPercent - buyFeePercent - sellFeePercent;
+    }
+
+    /// <summary>
+    /// Calculate viability status based on spread, profit, and threshold
+    /// </summary>
+    /// <param name="spreadPercent">Raw spread percentage</param>
+    /// <param name="netProfitPercent">Net profit after fees</param>
+    /// <param name="threshold">Minimum spread threshold (e.g., 0.3%)</param>
+    /// <returns>Viability status: Viable, NonViable, or Loss</returns>
+    public static ViabilityStatus CalculateViabilityStatus(decimal spreadPercent, decimal netProfitPercent, decimal threshold)
+    {
+        // Loss takes precedence - any negative profit is a loss regardless of spread
+        if (netProfitPercent < 0)
+        {
+            return ViabilityStatus.Loss;
+        }
+        
+        // Viable: meets threshold AND has positive profit
+        if (spreadPercent >= threshold && netProfitPercent > 0)
+        {
+            return ViabilityStatus.Viable;
+        }
+        
+        // NonViable: below threshold but non-negative profit (including zero)
+        return ViabilityStatus.NonViable;
     }
 
     public bool IsProfitable()

@@ -6,7 +6,7 @@
         <svg class="w-12 h-12 text-dark-600 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
         </svg>
-        <p class="text-dark-500 text-sm">No opportunities detected yet</p>
+        <p class="text-dark-500 text-sm">No price comparisons yet</p>
     </div>
 }
 else
@@ -18,6 +18,9 @@ else
                 <tr>
                     <th class="px-6 py-3 text-left">
                         <span class="data-label">Time</span>
+                    </th>
+                    <th class="px-6 py-3 text-left">
+                        <span class="data-label">Status</span>
                     </th>
                     <th class="px-6 py-3 text-left">
                         <span class="data-label">Direction</span>
@@ -42,12 +45,19 @@ else
             <tbody class="divide-y divide-surface-border">
                 @foreach (var (opportunity, index) in Opportunities.Select((o, i) => (o, i)))
                 {
-                    <tr class="@GetRowClass(index) transition-colors duration-150 hover:bg-surface-overlay group">
+                    <tr class="@GetRowClass(opportunity, index) transition-colors duration-150 hover:bg-surface-overlay group">
                         
                         <!-- Timestamp -->
                         <td class="px-6 py-3">
-                            <span class="text-xs text-dark-400 font-mono tabular">
+                            <span class="text-xs @GetTimestampClass(opportunity.ViabilityStatus) font-mono tabular">
                                 @opportunity.DetectedAt.ToString("HH:mm:ss")
+                            </span>
+                        </td>
+
+                        <!-- Status Badge (Phase 3.7) -->
+                        <td class="px-6 py-3">
+                            <span class="badge @GetStatusBadgeClass(opportunity.ViabilityStatus) whitespace-nowrap text-xs">
+                                @GetStatusLabel(opportunity.ViabilityStatus)
                             </span>
                         </td>
 
@@ -62,35 +72,35 @@ else
 
                         <!-- Buy Price -->
                         <td class="px-6 py-3 text-right">
-                            <span class="data-value text-profit">
+                            <span class="data-value @GetPriceClass(opportunity.ViabilityStatus)">
                                 €@opportunity.BuyPrice.ToString("N2")
                             </span>
                         </td>
 
                         <!-- Sell Price -->
                         <td class="px-6 py-3 text-right">
-                            <span class="data-value text-loss">
+                            <span class="data-value @GetPriceClass(opportunity.ViabilityStatus)">
                                 €@opportunity.SellPrice.ToString("N2")
                             </span>
                         </td>
 
-                        <!-- Gross Spread -->
+                        <!-- Gross Spread % (Phase 3.10: Value-based color, not viability-based) -->
                         <td class="px-6 py-3 text-right">
-                            <span class="data-value @GetProfitClass(opportunity.GrossProfitPercent)">
+                            <span class="data-value @GetSpreadClass(opportunity.GrossProfitPercent)">
                                 @opportunity.GrossProfitPercent.ToString("F2")%
                             </span>
                         </td>
 
-                        <!-- Net Profit -->
+                        <!-- Net Profit % (Phase 3.9: Reverted to percentage) -->
                         <td class="px-6 py-3 text-right">
-                            <span class="data-value @GetProfitClass(opportunity.NetProfitPercent) font-semibold">
+                            <span class="data-value @GetValueClass(opportunity.ViabilityStatus) font-semibold">
                                 @opportunity.NetProfitPercent.ToString("F2")%
                             </span>
                         </td>
 
-                        <!-- Profit Per BTC -->
+                        <!-- Profit Per BTC (Phase 3.9: EUR value in final column) -->
                         <td class="px-6 py-3 text-right">
-                            <span class="data-value text-profit font-medium">
+                            <span class="data-value @GetValueClass(opportunity.ViabilityStatus) font-medium">
                                 €@opportunity.ProfitPerBtc.ToString("N2")
                             </span>
                         </td>
@@ -115,21 +125,21 @@ else
 
                 <div class="flex flex-col">
                     <span class="text-xs text-dark-500 mb-1">Avg Net Profit</span>
-                    <span class="text-lg font-mono font-semibold @GetProfitClass(GetAverageNetProfit()) tabular">
+                    <span class="text-lg font-mono font-semibold @GetAverageProfitClass() tabular">
                         @GetAverageNetProfit().ToString("F2")%
                     </span>
                 </div>
 
                 <div class="flex flex-col">
                     <span class="text-xs text-dark-500 mb-1">Best Net Profit</span>
-                    <span class="text-lg font-mono font-semibold text-profit tabular">
+                    <span class="text-lg font-mono font-semibold @GetBestProfitClass() tabular">
                         @GetBestNetProfit().ToString("F2")%
                     </span>
                 </div>
 
                 <div class="flex flex-col">
                     <span class="text-xs text-dark-500 mb-1">Total Potential</span>
-                    <span class="text-lg font-mono font-semibold text-profit tabular">
+                    <span class="text-lg font-mono font-semibold @GetTotalProfitClass() tabular">
                         €@GetTotalPotentialProfit().ToString("N2")
                     </span>
                 </div>
@@ -142,19 +152,82 @@ else
     [Parameter]
     public List<ArbitrageOpportunityDto> Opportunities { get; set; } = new();
 
-    private string GetRowClass(int index)
+    private string GetRowClass(ArbitrageOpportunityDto opportunity, int index)
     {
-        return index == 0 
-            ? "bg-accent-500/5"  // Highlight most recent
-            : "";
+        // Phase 3.7: Highlight most recent + subtle background based on viability
+        var baseClass = index == 0 ? "bg-accent-500/5" : "";
+        
+        return opportunity.ViabilityStatus switch
+        {
+            ViabilityStatus.Viable => $"{baseClass}",
+            ViabilityStatus.NonViable => $"{baseClass} opacity-70",
+            ViabilityStatus.Loss => $"{baseClass} opacity-60",
+            _ => baseClass
+        };
     }
 
-    private string GetProfitClass(decimal value)
+    // Phase 3.7: Three-tier color coding based on viability status
+    private string GetValueClass(ViabilityStatus status)
     {
-        if (value > 0.5m) return "text-profit";
-        if (value > 0) return "text-profit/70";
+        return status switch
+        {
+            ViabilityStatus.Viable => "text-profit",        // Green: actionable opportunity
+            ViabilityStatus.NonViable => "text-dark-400",   // Gray: below threshold
+            ViabilityStatus.Loss => "text-loss",            // Red: would result in loss
+            _ => "text-dark-400"
+        };
+    }
+
+    // Phase 3.10: Value-based color coding (for spread percentages)
+    private string GetSpreadClass(decimal value)
+    {
+        if (value > 0) return "text-profit";
         if (value < 0) return "text-loss";
         return "text-dark-400";
+    }
+
+    private string GetPriceClass(ViabilityStatus status)
+    {
+        return status switch
+        {
+            ViabilityStatus.Viable => "text-dark-200",
+            ViabilityStatus.NonViable => "text-dark-400",
+            ViabilityStatus.Loss => "text-dark-500",
+            _ => "text-dark-400"
+        };
+    }
+
+    private string GetTimestampClass(ViabilityStatus status)
+    {
+        return status switch
+        {
+            ViabilityStatus.Viable => "text-dark-300",
+            ViabilityStatus.NonViable => "text-dark-500",
+            ViabilityStatus.Loss => "text-dark-600",
+            _ => "text-dark-400"
+        };
+    }
+
+    private string GetStatusBadgeClass(ViabilityStatus status)
+    {
+        return status switch
+        {
+            ViabilityStatus.Viable => "badge-success",
+            ViabilityStatus.NonViable => "bg-dark-700/50 text-dark-400 border border-dark-600",
+            ViabilityStatus.Loss => "badge-danger",
+            _ => "badge-info"
+        };
+    }
+
+    private string GetStatusLabel(ViabilityStatus status)
+    {
+        return status switch
+        {
+            ViabilityStatus.Viable => "✓ VIABLE",
+            ViabilityStatus.NonViable => "⊝ LOW",
+            ViabilityStatus.Loss => "✕ LOSS",
+            _ => "?"
+        };
     }
 
     private string GetShortExchange(string exchange)
@@ -173,15 +246,39 @@ else
         return Opportunities.Average(o => o.NetProfitPercent);
     }
 
+    private string GetAverageProfitClass()
+    {
+        var avg = GetAverageNetProfit();
+        if (avg > 0) return "text-profit";
+        if (avg < 0) return "text-loss";
+        return "text-dark-400";
+    }
+
     private decimal GetBestNetProfit()
     {
         if (!Opportunities.Any()) return 0;
         return Opportunities.Max(o => o.NetProfitPercent);
     }
 
+    private string GetBestProfitClass()
+    {
+        var best = GetBestNetProfit();
+        if (best > 0) return "text-profit";
+        if (best < 0) return "text-loss";
+        return "text-dark-400";
+    }
+
     private decimal GetTotalPotentialProfit()
     {
         return Opportunities.Sum(o => o.ProfitPerBtc);
+    }
+
+    private string GetTotalProfitClass()
+    {
+        var total = GetTotalPotentialProfit();
+        if (total > 0) return "text-profit";
+        if (total < 0) return "text-loss";
+        return "text-dark-400";
     }
 }
 

@@ -200,9 +200,90 @@ public class OpportunityHistoryTests
         history.Count.Should().Be(50, "all opportunities should be added");
     }
 
+    #region Phase 3.7: Continuous Stream Enhancement Tests
+
+    [Fact]
+    public void Add_ShouldStoreViableComparisons()
+    {
+        // Arrange
+        var history = new OpportunityHistory(10);
+        var viable = CreateTestOpportunity(
+            buyPrice: 50000.00m,
+            viabilityStatus: ViabilityStatus.Viable
+        );
+
+        // Act
+        history.Add(viable);
+
+        // Assert
+        history.Count.Should().Be(1);
+        history.GetAll().First().ViabilityStatus.Should().Be(ViabilityStatus.Viable);
+    }
+
+    [Fact]
+    public void Add_ShouldStoreNonViableComparisons()
+    {
+        // Arrange
+        var history = new OpportunityHistory(10);
+        var nonViable = CreateTestOpportunity(
+            buyPrice: 50000.00m,
+            viabilityStatus: ViabilityStatus.NonViable
+        );
+
+        // Act
+        history.Add(nonViable);
+
+        // Assert
+        history.Count.Should().Be(1);
+        history.GetAll().First().ViabilityStatus.Should().Be(ViabilityStatus.NonViable);
+    }
+
+    [Fact]
+    public void Add_ShouldStoreLossComparisons()
+    {
+        // Arrange
+        var history = new OpportunityHistory(10);
+        var loss = CreateTestOpportunity(
+            buyPrice: 50000.00m,
+            viabilityStatus: ViabilityStatus.Loss
+        );
+
+        // Act
+        history.Add(loss);
+
+        // Assert
+        history.Count.Should().Be(1);
+        history.GetAll().First().ViabilityStatus.Should().Be(ViabilityStatus.Loss);
+    }
+
+    [Fact]
+    public void Add_ShouldStoreAllViabilityStatuses_InMixedScenario()
+    {
+        // Arrange: Phase 3.7 - history stores ALL comparisons regardless of viability
+        var history = new OpportunityHistory(10);
+        var viable = CreateTestOpportunity(buyPrice: 50000.00m, viabilityStatus: ViabilityStatus.Viable);
+        var nonViable = CreateTestOpportunity(buyPrice: 51000.00m, viabilityStatus: ViabilityStatus.NonViable);
+        var loss = CreateTestOpportunity(buyPrice: 52000.00m, viabilityStatus: ViabilityStatus.Loss);
+
+        // Act
+        history.Add(viable);
+        history.Add(nonViable);
+        history.Add(loss);
+
+        // Assert
+        var all = history.GetAll().ToList();
+        all.Should().HaveCount(3, "all viability statuses should be stored");
+        all[0].ViabilityStatus.Should().Be(ViabilityStatus.Loss, "most recent");
+        all[1].ViabilityStatus.Should().Be(ViabilityStatus.NonViable);
+        all[2].ViabilityStatus.Should().Be(ViabilityStatus.Viable, "oldest");
+    }
+
+    #endregion
+
     private static ArbitrageOpportunityDto CreateTestOpportunity(
         decimal buyPrice = 50000.00m,
-        DateTimeOffset? detectedAt = null)
+        DateTimeOffset? detectedAt = null,
+        ViabilityStatus viabilityStatus = ViabilityStatus.Viable)
     {
         return new ArbitrageOpportunityDto
         {
@@ -214,7 +295,8 @@ public class OpportunityHistoryTests
             SellPrice = buyPrice + 500.00m,
             SpreadPercent = 1.00m,
             EstimatedProfitPercent = 0.14m,
-            DetectedAt = detectedAt ?? DateTimeOffset.UtcNow
+            DetectedAt = detectedAt ?? DateTimeOffset.UtcNow,
+            ViabilityStatus = viabilityStatus
         };
     }
 }

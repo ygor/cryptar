@@ -46,6 +46,11 @@
 - Q: Do Kraken and Coinbase WebSocket price feeds require authentication, or are they public feeds? → A: Public feeds (no authentication required for price data)
 - Q: Should the UI display estimated profit after exchange trading fees, or just show the raw price spread? → A: Both (show raw spread + profit after actual exchange fees, not estimates)
 - Q: What specific dark color palette should the UI use? → A: Dark blue-gray (#1e1e2e background, #d4d4d4 text, modern developer theme)
+- Q: What constitutes an "opportunity" in the stream of 10? → A: Every price comparison (positive, negative, zero spread) - show all
+- Q: How should viable opportunities (≥0.3% spread) be visually distinguished from non-viable comparisons? → A: Color coding (green for viable, gray/muted for non-viable)
+- Q: When should a new price comparison be added to the stream of 10? → A: On every price update from either exchange (high frequency)
+- Q: How should negative net profit comparisons (where fees exceed the spread) be displayed? → A: Red tones to indicate loss potential (distinct from green viable and gray non-viable)
+- Q: In the rolling window of 10 price comparisons, where should the newest comparison appear? → A: Top of the list (newest first, like a feed/timeline)
 
 ---
 
@@ -56,12 +61,13 @@ A crypto trader opens the arbitrage monitoring application to identify profitabl
 
 ### Acceptance Scenarios
 1. **Given** the application is launched, **When** WebSocket connections establish to both exchanges, **Then** live BTC/EUR prices stream and display with sub-100ms latency from price update to screen refresh
-2. **Given** BTC/EUR prices are streaming, **When** Kraken price is €50,000 and Coinbase price is €50,300, **Then** an arbitrage opportunity displays showing 0.6% spread (€300 difference), with Kraken marked as "buy" and Coinbase as "sell"
-3. **Given** an arbitrage opportunity is displayed, **When** prices converge and spread drops below 0.3%, **Then** the opportunity disappears from the display
-4. **Given** prices are updating rapidly, **When** multiple price updates arrive within milliseconds, **Then** the UI updates smoothly without flickering or lag
-5. **Given** WebSocket connection to one exchange fails, **When** reconnection attempts continue, **Then** system continues monitoring with connected exchange, displays warning message that arbitrage detection is unavailable until both exchanges reconnect, and shows individual exchange price from connected exchange only
-6. **Given** no arbitrage opportunities exist (prices too close), **When** monitoring BTC/EUR, **Then** the UI displays "No opportunities" or shows current prices with spread below threshold
-7. **Given** an opportunity appears, **When** the trader views it, **Then** display includes: timestamp, both exchange prices, price difference (absolute), raw percentage spread, buy/sell exchange labels, estimated profit after deducting actual trading fees from both exchanges
+2. **Given** BTC/EUR prices are streaming, **When** Kraken price is €50,000 and Coinbase price is €50,300 (0.6% spread with positive profit after fees), **Then** a price comparison displays in green tones to indicate a viable opportunity
+3. **Given** prices are streaming, **When** spread is 0.2% (below 0.3% threshold but still positive profit after fees), **Then** the comparison displays in gray/muted tones to indicate it is non-viable but not a loss
+4. **Given** prices are streaming, **When** spread is 0.1% (fees exceed spread resulting in negative net profit), **Then** the comparison displays in red tones to indicate potential loss
+5. **Given** prices are updating rapidly, **When** multiple price updates arrive within milliseconds, **Then** the UI updates smoothly without flickering or lag, showing the last 10 price comparisons with appropriate color coding (green/gray/red)
+6. **Given** WebSocket connection to one exchange fails, **When** reconnection attempts continue, **Then** system continues monitoring with connected exchange, displays warning message that arbitrage detection is unavailable until both exchanges reconnect, and shows individual exchange price from connected exchange only
+7. **Given** a price comparison appears, **When** the trader views it, **Then** display includes: timestamp, both exchange prices, price difference (absolute), raw percentage spread, buy/sell exchange labels, estimated net profit after deducting actual trading fees from both exchanges, and clear three-tier visual distinction (green for viable ≥0.3%, gray for non-viable but positive, red for negative profit)
+8. **Given** the stream shows 10 historical comparisons, **When** a new price update occurs, **Then** the new comparison appears at the top of the list, pushing older comparisons down, and the oldest (bottom) comparison is removed, maintaining a rolling window of 10 in newest-first order
 
 ### Edge Cases
 - What happens when WebSocket connection drops temporarily (network hiccup)? System performs 3 immediate reconnection attempts, then exponential backoff indefinitely
@@ -79,13 +85,15 @@ A crypto trader opens the arbitrage monitoring application to identify profitabl
 - **FR-002**: System MUST subscribe to BTC/EUR trading pair price feeds from both exchanges via public WebSocket feeds (no authentication required)
 - **FR-003**: System MUST process incoming price updates with <5ms latency from WebSocket message receipt to internal state update
 - **FR-004**: System MUST calculate arbitrage spread whenever either exchange's BTC/EUR price updates
-- **FR-005**: System MUST identify an arbitrage opportunity when price difference between exchanges exceeds 0.3% spread threshold
-- **FR-006**: System MUST display arbitrage opportunities in real-time with <100ms total latency from price update to UI rendering
-- **FR-007**: System MUST show for each opportunity: timestamp, Kraken price, Coinbase price, absolute price difference, raw percentage spread, which exchange to buy from, which exchange to sell to, and estimated net profit after deducting trading fees from both exchanges
+- **FR-005**: System MUST track all price comparisons between exchanges (positive, negative, or zero spread) and calculate spread whenever either exchange's BTC/EUR price updates
+- **FR-024**: System MUST identify viable arbitrage opportunities as those with spread ≥0.3% threshold
+- **FR-006**: System MUST display price comparisons in real-time with <100ms total latency from price update to UI rendering
+- **FR-007**: System MUST show for each price comparison: timestamp, Kraken price, Coinbase price, absolute price difference, raw percentage spread, which exchange to buy from, which exchange to sell to, and estimated net profit after deducting trading fees from both exchanges
+- **FR-025**: System MUST visually distinguish price comparisons using three-tier color coding: green tones for viable opportunities (≥0.3% spread with positive profit), gray/muted tones for non-viable comparisons (spread <0.3% but non-negative profit), red tones for negative profit comparisons (where trading fees exceed spread)
 - **FR-023**: System MUST use actual Kraken and Coinbase trading fee structures (researched during planning phase) for profit calculations, not estimated or typical fees
-- **FR-021**: System MUST maintain in-memory history of the last 10 arbitrage opportunities detected during the current session
-- **FR-022**: UI MUST display both current live opportunities and recent historical opportunities (last 10) from the current session
-- **FR-008**: System MUST remove opportunities from display when spread falls below 0.3% threshold
+- **FR-021**: System MUST maintain in-memory history of the last 10 price comparisons (regardless of viability) during the current session
+- **FR-022**: UI MUST display the last 10 price comparisons with newest at the top (feed/timeline style), showing both current live comparison and recent historical comparisons from the current session
+- **FR-008**: System MUST add a new price comparison to the stream on every price update from either exchange, maintaining the rolling window of last 10 comparisons (high-frequency updates)
 - **FR-009**: System MUST NOT implement REST API polling as fallback (WebSocket-only per requirement)
 - **FR-010**: System MUST display a sleek, dark-themed UI with real-time opportunity updates
 - **FR-011**: System MUST handle WebSocket disconnections gracefully with reconnection strategy: 3 immediate retry attempts, then exponential backoff (1s, 2s, 4s, 8s, 16s, max 32s), retrying indefinitely until connection restored
@@ -111,11 +119,11 @@ A crypto trader opens the arbitrage monitoring application to identify profitabl
 
 ### Key Entities *(include if feature involves data)*
 - **PriceUpdate**: Represents a single price update from an exchange. Contains: exchange name (Kraken/Coinbase), trading pair (BTC/EUR), price value, timestamp, message sequence number for ordering
-- **ArbitrageOpportunity**: Represents a detected arbitrage spread. Contains: detection timestamp, Kraken price, Coinbase price, absolute difference, raw percentage spread, buy exchange, sell exchange, trading fees (buy + sell), net profit after fees, opportunity ID for tracking
+- **PriceComparison**: Represents a price comparison between exchanges. Contains: comparison timestamp, Kraken price, Coinbase price, absolute difference, raw percentage spread, buy exchange (lower price), sell exchange (higher price), trading fees (buy + sell), net profit after fees, viability status (viable: spread ≥0.3% with positive profit, non-viable: spread <0.3% with non-negative profit, loss: negative profit regardless of spread), comparison ID for tracking
 - **ExchangeFees**: Configuration of trading fees per exchange. Contains: exchange name, maker fee percentage, taker fee percentage, applicable fee tier based on trading volume
 - **ExchangeConnection**: Represents WebSocket connection state. Contains: exchange name, connection status (connected/disconnected/reconnecting), last heartbeat timestamp, reconnection attempt count, last error message
 - **PriceFeed**: Aggregates price data from both exchanges. Contains: current Kraken price, current Coinbase price, last update timestamps for each, current spread calculation
-- **OpportunityHistory**: In-memory circular buffer of recent opportunities. Contains: last 10 ArbitrageOpportunity entries, sorted by detection timestamp descending, cleared on application restart
+- **ComparisonHistory**: In-memory circular buffer of recent price comparisons. Contains: last 10 PriceComparison entries (viable and non-viable), sorted by comparison timestamp descending (newest first, feed/timeline style), cleared on application restart
 
 ---
 

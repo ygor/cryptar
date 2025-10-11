@@ -41,7 +41,7 @@
         <!-- Profit Per BTC -->
         <div class="metric">
             <span class="metric-label">Profit / BTC</span>
-            <span class="metric-value text-profit">
+            <span class="metric-value @GetSpreadClass(Opportunity.ProfitPerBtc)">
                 €@Opportunity.ProfitPerBtc.ToString("N2")
             </span>
         </div>
@@ -83,30 +83,12 @@
         </div>
     </div>
 
-    <!-- Fees Breakdown (Collapsible) -->
+    <!-- Total Fees (Phase 3.9: Simplified) -->
     @if (IsHighlighted)
     {
         <div class="border-t border-surface-border">
-            <div class="px-6 py-3 bg-surface-overlay/30">
-                <span class="text-xs text-dark-400 uppercase tracking-wider font-medium">Fee Breakdown</span>
-            </div>
-            
             <div class="data-table">
-                <div class="data-row">
-                    <span class="data-label">@Opportunity.BuyFrom Fee (@Opportunity.BuyFrom == "Kraken" ? "0.26%" : "0.60%")</span>
-                    <span class="data-value text-loss">
-                        -€@Opportunity.BuyFeeAmount.ToString("N2")
-                    </span>
-                </div>
-                
-                <div class="data-row">
-                    <span class="data-label">@Opportunity.SellTo Fee (@Opportunity.SellTo == "Kraken" ? "0.26%" : "0.60%")</span>
-                    <span class="data-value text-loss">
-                        -€@Opportunity.SellFeeAmount.ToString("N2")
-                    </span>
-                </div>
-                
-                <div class="data-row bg-surface-overlay/50">
+                <div class="data-row bg-surface-overlay/30">
                     <span class="data-label font-semibold">Total Fees</span>
                     <span class="data-value text-loss font-semibold">
                         -€@Opportunity.TotalFeesAmount.ToString("N2")
