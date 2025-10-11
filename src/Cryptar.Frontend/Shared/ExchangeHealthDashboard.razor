@@ -10,10 +10,12 @@ Displays real-time health status for all configured exchanges
     
     <!-- Dashboard Header -->
     <div class="health-header">
-        <h3 class="health-title">Exchange Health</h3>
+        <div class="flex items-baseline gap-3">
+            <h3 class="health-title">EXCHANGE HEALTH</h3>
+        </div>
         <div class="health-summary">
             <span class="health-badge @GetOverallHealthClass()">
-                @connectedCount/@totalCount Connected
+                @connectedCount/@totalCount
             </span>
         </div>
     </div>

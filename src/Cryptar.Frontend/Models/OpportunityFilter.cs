@@ -26,9 +26,9 @@ public record OpportunityFilter
 
     /// <summary>
     /// Minimum profit threshold percentage (e.g., 0.5 = 0.5%)
-    /// Default: -100 (show all opportunities including losses)
+    /// Default: -2% (show all opportunities including losses)
     /// </summary>
-    public decimal MinProfitThreshold { get; init; } = -100m;
+    public decimal MinProfitThreshold { get; init; } = -2m;
 
     /// <summary>
     /// Sort criteria: "NetProfit", "Timestamp", "Spread", "AbsoluteProfit"
