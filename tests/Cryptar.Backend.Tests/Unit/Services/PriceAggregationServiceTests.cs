@@ -3,10 +3,12 @@ namespace Cryptar.Backend.Tests.Unit.Services;
 using System;
 using System.Threading.Tasks;
 using Bogus;
+using Cryptar.Backend.Hubs;
 using Cryptar.Backend.Models;
 using Cryptar.Backend.Services;
 using Cryptar.Shared.DTOs;
 using FluentAssertions;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
@@ -18,11 +20,22 @@ using Xunit;
 public class PriceAggregationServiceTests
 {
     private readonly Mock<ILogger<PriceAggregationService>> _loggerMock;
+    private readonly Mock<IHubContext<ArbitrageHub>> _hubContextMock;
+    private readonly Mock<IHubClients> _mockClients;
+    private readonly Mock<IClientProxy> _mockClientProxy;
     private readonly Faker _faker;
 
     public PriceAggregationServiceTests()
     {
         _loggerMock = new Mock<ILogger<PriceAggregationService>>();
+        _mockClients = new Mock<IHubClients>();
+        _mockClientProxy = new Mock<IClientProxy>();
+        _hubContextMock = new Mock<IHubContext<ArbitrageHub>>();
+        
+        // Setup hub context mock to avoid NullReferenceException
+        _mockClients.Setup(c => c.All).Returns(_mockClientProxy.Object);
+        _hubContextMock.Setup(h => h.Clients).Returns(_mockClients.Object);
+        
         _faker = new Faker();
     }
 
@@ -30,7 +43,7 @@ public class PriceAggregationServiceTests
     public void Constructor_ShouldInitializeService()
     {
         // Arrange & Act
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
 
         // Assert
         service.Should().NotBeNull();
@@ -40,7 +53,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldStorePriceUpdate_FromKraken()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var priceUpdate = new PriceUpdateDto
         {
             Exchange = "Kraken",
@@ -65,7 +78,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldStorePriceUpdate_FromCoinbase()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var priceUpdate = new PriceUpdateDto
         {
             Exchange = "Coinbase",
@@ -90,7 +103,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldUpdateLastUpdate_WhenPriceUpdated()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var beforeUpdate = DateTimeOffset.UtcNow;
         var priceUpdate = new PriceUpdateDto
         {
@@ -113,7 +126,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldRejectStaleData_OlderThan5Seconds()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var staleUpdate = new PriceUpdateDto
         {
             Exchange = "Kraken",
@@ -135,7 +148,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldAcceptFreshData_Within5Seconds()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var freshUpdate = new PriceUpdateDto
         {
             Exchange = "Kraken",
@@ -157,7 +170,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldEmitPriceUpdateEvent_WhenPriceUpdated()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         PriceFeed? emittedFeed = null;
         string? emittedPair = null;
         service.OnPriceFeedUpdated += (feed, pair) => { emittedFeed = feed; emittedPair = pair; };
@@ -183,7 +196,7 @@ public class PriceAggregationServiceTests
     public void GetPriceFeed_ShouldReturnNull_WhenTradingPairNotTracked()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
 
         // Act
         var feed = service.GetPriceFeed("ETH/USD");
@@ -196,7 +209,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldHandleBothExchanges_ForSameTradingPair()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var krakenUpdate = new PriceUpdateDto
         {
             Exchange = "Kraken",
@@ -230,7 +243,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldOverwritePreviousPrice_FromSameExchange()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var firstUpdate = new PriceUpdateDto
         {
             Exchange = "Kraken",
@@ -261,7 +274,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldBeThreadSafe()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var tasks = new List<Task>();
 
         // Act
@@ -290,7 +303,7 @@ public class PriceAggregationServiceTests
     public async Task UpdatePrice_ShouldRejectInvalidPriceUpdate()
     {
         // Arrange
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         var invalidUpdate = new PriceUpdateDto
         {
             Exchange = "Kraken",
@@ -312,7 +325,7 @@ public class PriceAggregationServiceTests
     public async Task GetAllPriceFeeds_ShouldReturnGlobalFeed_WithAllPairs()
     {
         // Arrange - Feature 002: Single global feed replaces per-pair feeds
-        var service = new PriceAggregationService(_loggerMock.Object);
+        var service = new PriceAggregationService(_loggerMock.Object, _hubContextMock.Object);
         await service.UpdatePriceAsync(new PriceUpdateDto
         {
             Exchange = "Kraken",

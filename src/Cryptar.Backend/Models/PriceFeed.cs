@@ -25,12 +25,31 @@ public class PriceFeed
     }
 
     /// <summary>
-    /// Updates or adds a price for an exchange and trading pair
+    /// Updates or adds a price for an exchange and trading pair.
+    /// Preserves volume data from previous updates if new update doesn't have volumes.
     /// </summary>
     /// <param name="priceUpdate">Price update containing exchange, pair, bid, ask, timestamp</param>
     public void UpdatePrice(PriceUpdateDto priceUpdate)
     {
         var key = CreateKey(priceUpdate.Exchange, priceUpdate.TradingPair);
+        
+        // If the new update doesn't have volume data, try to preserve it from the existing entry
+        if ((!priceUpdate.BidVolume.HasValue || !priceUpdate.AskVolume.HasValue) && 
+            _prices.TryGetValue(key, out var existing))
+        {
+            // Create a new DTO that merges price data (new) with volume data (preserved from existing)
+            priceUpdate = new PriceUpdateDto
+            {
+                Exchange = priceUpdate.Exchange,
+                TradingPair = priceUpdate.TradingPair,
+                BidPrice = priceUpdate.BidPrice,
+                AskPrice = priceUpdate.AskPrice,
+                BidVolume = priceUpdate.BidVolume ?? existing.BidVolume,
+                AskVolume = priceUpdate.AskVolume ?? existing.AskVolume,
+                Timestamp = priceUpdate.Timestamp
+            };
+        }
+        
         _prices[key] = priceUpdate;
     }
 

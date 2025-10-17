@@ -129,43 +129,6 @@ public class CoinbaseWebSocketClientTests
         update.AskPrice.Should().BeGreaterThanOrEqualTo(update.BidPrice, "ask must be >= bid");
     }
 
-    [Fact(Skip = "Reconnection testing with mock server requires more sophisticated implementation")]
-    public async Task Reconnect_WithMockServer_ShouldAttemptReconnection()
-    {
-        // NOTE: This test is skipped because testing reconnection behavior with a mock WebSocket server
-        // is complex and requires more sophisticated infrastructure than the current implementation.
-        // The reconnection logic is better tested through:
-        // 1. The Reconnect_ShouldRespectMaxBackoff_Of32Seconds test (tests policy config)
-        // 2. Manual/exploratory testing with live connections
-        // 3. Future: More sophisticated mock infrastructure with connection lifecycle control
-        
-        // Arrange
-        using var mockServer = new CoinbaseMockServer();
-        mockServer.Start();
-        
-        var client = new CoinbaseWebSocketClient(_loggerMock.Object, mockServer.Url);
-        var reconnectAttempts = new List<DateTimeOffset>();
-
-        client.OnReconnecting += () =>
-        {
-            reconnectAttempts.Add(DateTimeOffset.UtcNow);
-        };
-
-        // Act
-        await client.ConnectAsync(CancellationToken.None);
-        await Task.Delay(200); // Allow connection to establish
-        
-        // Simulate disconnection by stopping the mock server
-        await mockServer.SimulateDisconnect();
-        
-        // Wait for reconnection attempts
-        await Task.Delay(TimeSpan.FromSeconds(3));
-
-        // Assert
-        reconnectAttempts.Should().HaveCountGreaterThanOrEqualTo(1, 
-            "client should attempt reconnection when connection is lost");
-    }
-
     [Fact]
     public async Task OnConnectionStatusChanged_WithMockServer_ShouldEmitStatusOnConnect()
     {

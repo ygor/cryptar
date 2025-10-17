@@ -1,0 +1,639 @@
+@*
+Enhanced Arbitrage Monitor Dashboard
+Comprehensive layout with heatmap, sparklines, opportunities, events, and trellis
+*@
+@using Cryptar.Shared.DTOs
+@using Cryptar.Frontend.Services
+@using Cryptar.Frontend.Components
+@using static Cryptar.Frontend.Components.SpreadSparkline
+@using static Cryptar.Frontend.Components.ExchangeMatrix
+@using static Cryptar.Frontend.Components.EventRail
+@inject ViewStateService ViewStateService
+@inject SpreadHistoryService SpreadHistory
+@implements IDisposable
+
+<div class="arb-monitor">
+    <!-- Controls -->
+    <div class="controls-section">
+        <div class="control-item">
+            <span class="control-label">Min NAI%</span>
+            <input type="range" min="0" max="0.02" step="0.0005" 
+                   value="@MinSpread" 
+                   @oninput="HandleMinSpreadChange" 
+                   class="control-range" />
+            <span class="control-pill good">@((MinSpread * 100).ToString("F2"))%</span>
+        </div>
+        
+        <div class="control-item">
+            <span class="control-label">Notional</span>
+            <input type="range" min="100" max="100000" step="100" 
+                   value="@Notional" 
+                   @oninput="HandleNotionalChange" 
+                   class="control-range" />
+            <span class="control-pill info">€@Notional.ToString("N0")</span>
+        </div>
+        
+        <div class="control-item flex-grow">
+            <input type="text" 
+                   placeholder="Filter by symbol or exchange…" 
+                   @bind="FilterText"
+                   @bind:event="oninput"
+                   class="control-input" />
+        </div>
+        
+        @if (!string.IsNullOrEmpty(PairFilterBuy) || !string.IsNullOrEmpty(PairFilterSell))
+        {
+            <button class="clear-filter-btn" @onclick="ClearPairFilter">Clear pair filter</button>
+        }
+    </div>
+    
+    <!-- 1. Matrix: Exchange × Exchange -->
+    <section class="section-card">
+        <div class="section-header-row">
+            <h2 class="section-title">Exchange × Exchange</h2>
+            <span class="section-hint">Color accent = NAI strength • sparkline = 60s trend • dots = last 8 ticks above threshold • click to filter</span>
+        </div>
+        <ExchangeMatrix Exchanges="@Exchanges" 
+                       Cells="@MatrixCells" 
+                       Threshold="@MinSpread"
+                       SelectedBuy="@PairFilterBuy"
+                       SelectedSell="@PairFilterSell"
+                       OnSelect="HandlePairSelect" />
+    </section>
+    
+    <!-- 2. Symbol Sparklines: Best NAI per Symbol (across all exchange pairs) -->
+    <section class="section-card">
+        <div class="section-header-row">
+            <h2 class="section-title">Best Opportunity per Symbol (≈60s rolling)</h2>
+            <span class="section-hint">Shows max NAI% across all exchange pairs for each symbol. Dashed line = threshold.</span>
+        </div>
+        <div class="symbol-sparklines-grid">
+            @foreach (var symbol in SymbolSparklines.Keys.OrderBy(s => s))
+            {
+                var points = SymbolSparklines[symbol];
+                var last = points.LastOrDefault()?.SpreadPercent ?? 0;
+                var stability = CalculateStability(points);
+                var bestPair = GetBestExchangePairForSymbol(symbol);
+                
+                <div class="sparkline-card">
+                    <div class="sparkline-info">
+                        <div class="sparkline-symbol">@symbol</div>
+                        <div class="sparkline-last @(last >= MinSpread ? "positive" : "neutral")">
+                            @((last * 100).ToString("F2"))% NAI
+                        </div>
+                        @if (!string.IsNullOrEmpty(bestPair))
+                        {
+                            <div class="sparkline-best-pair">@bestPair</div>
+                        }
+                        <div class="sparkline-stability">stability @stability.ToString("F3")</div>
+                    </div>
+                    <SpreadSparkline Symbol="@symbol" DataPoints="@points" ThresholdPercent="@(MinSpread * 100)" Width="120" Height="36" />
+                </div>
+            }
+        </div>
+    </section>
+    
+    <!-- 3. Main: Opportunities Table (simplified) -->
+    <section class="section-card">
+        <div class="section-header-row">
+            <h2 class="section-title">Concrete Opportunities</h2>
+            <span class="section-pill">@Math.Min(10, FilteredOpportunities.Count()) / @FilteredOpportunities.Count() shown</span>
+        </div>
+        
+        @if (!FilteredOpportunities.Any())
+        {
+            <div class="empty-state">
+                No opportunities above your threshold yet. Adjust filters or wait for the market.
+            </div>
+        }
+        else
+        {
+            <div class="opportunities-table-wrapper">
+                <table class="opportunities-table">
+                    <thead>
+                        <tr>
+                            <th>Route</th>
+                            <th>Symbol</th>
+                            <th class="text-right">Buy</th>
+                            <th class="text-right">Sell</th>
+                            <th class="text-right">NAI%</th>
+                            <th class="text-right">Est. Profit</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var opp in FilteredOpportunities.Take(10))
+                        {
+                            <tr class="opp-row">
+                                <td class="symbol-cell">@opp.BuyExchange → @opp.SellExchange</td>
+                                <td class="symbol-cell">@opp.TradingPair</td>
+                                <td class="text-right">@opp.BuyPrice.ToString("F2")</td>
+                                <td class="text-right">@opp.SellPrice.ToString("F2")</td>
+                                <td class="text-right net-cell @(opp.NaiPercent >= 0 ? "positive" : "negative")" 
+                                    title="@GetCostTooltip(opp)">
+                                    @((opp.NaiPercent * 100).ToString("F2"))%
+                                </td>
+                                <td class="text-right">@EstimateProfit(opp).ToString("F2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+    
+    <!-- Simplified: Only two sections above; bottom grid removed -->
+</div>
+
+@code {
+    [Parameter]
+    public List<ArbitrageOpportunityDto> Opportunities { get; set; } = new();
+    
+    [Parameter]
+    public Dictionary<string, PriceUpdateDto> LatestPrices { get; set; } = new();
+    
+    private decimal MinSpread { get; set; } = 0.002m;
+    private int Notional { get; set; } = 1000;
+    private string FilterText { get; set; } = "";
+    private string? PairFilterBuy { get; set; }
+    private string? PairFilterSell { get; set; }
+    
+    
+    // Exchange-specific fees (in percentage, e.g., 0.26 = 0.26%)
+    private readonly Dictionary<string, decimal> ExchangeFees = new()
+    {
+        { "kraken", 0.26m },
+        { "coinbase", 0.60m },
+        { "bitvavo", 0.25m }
+    };
+    
+    // Hit indicators: tracks last 24 ticks (whether NAI >= threshold)
+    private readonly Dictionary<string, List<bool>> _hitHistory = new();
+    private readonly int _maxHitHistory = 24;
+    
+    private System.Threading.Timer? _updateTimer;
+    
+    private List<string> Exchanges => LatestPrices.Values
+        .Select(p => p.Exchange.ToLowerInvariant())
+        .Distinct()
+        .OrderBy(e => e)
+        .ToList();
+    
+    private List<string> Symbols => LatestPrices.Values
+        .Select(p => p.TradingPair)
+        .Distinct()
+        .OrderBy(s => s)
+        .ToList();
+    
+    protected override void OnInitialized()
+    {
+        // Update UI every second
+        _updateTimer = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(StateHasChanged);
+        }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        
+    }
+    
+    protected override void OnParametersSet()
+    {
+        UpdateSpreadHistory();
+        CheckThresholds();
+    }
+    
+    void IDisposable.Dispose()
+    {
+        _updateTimer?.Dispose();
+    }
+    
+    private void UpdateSpreadHistory()
+    {
+        foreach (var buyEx in Exchanges)
+        {
+            foreach (var sellEx in Exchanges)
+            {
+                if (buyEx == sellEx) continue;
+                
+                decimal maxNAI = decimal.MinValue;
+                
+                foreach (var pair in Symbols)
+                {
+                    var buyPrice = LatestPrices.Values
+                        .FirstOrDefault(p => p.Exchange.ToLowerInvariant() == buyEx && p.TradingPair == pair);
+                    var sellPrice = LatestPrices.Values
+                        .FirstOrDefault(p => p.Exchange.ToLowerInvariant() == sellEx && p.TradingPair == pair);
+                    
+                    if (buyPrice != null && sellPrice != null && buyPrice.AskPrice > 0)
+                    {
+                        var spreadPct = (sellPrice.BidPrice - buyPrice.AskPrice) / buyPrice.AskPrice;
+                        SpreadHistory.UpdateSpread(buyEx, sellEx, pair, spreadPct);
+                        
+                        // Calculate NAI for this pair
+                        var buyFee = GetExchangeFee(buyEx) / 100m;
+                        var sellFee = GetExchangeFee(sellEx) / 100m;
+                        var nai = spreadPct - buyFee - sellFee;
+                        
+                        if (nai > maxNAI) maxNAI = nai;
+                    }
+                }
+                
+                // Update hit history for this exchange pair
+                var routeKey = $"{buyEx}→{sellEx}";
+                if (!_hitHistory.ContainsKey(routeKey))
+                {
+                    _hitHistory[routeKey] = new List<bool>();
+                }
+                
+                var hits = _hitHistory[routeKey];
+                hits.Add(maxNAI >= MinSpread);
+                
+                // Keep only last 24 ticks
+                if (hits.Count > _maxHitHistory)
+                {
+                    hits.RemoveAt(0);
+                }
+            }
+        }
+    }
+    
+    private void CheckThresholds()
+    {
+        foreach (var buyEx in Exchanges)
+        {
+            foreach (var sellEx in Exchanges)
+            {
+                if (buyEx == sellEx) continue;
+                
+                foreach (var pair in Symbols)
+                {
+                    var buyPrice = LatestPrices.Values
+                        .FirstOrDefault(p => p.Exchange.ToLowerInvariant() == buyEx && p.TradingPair == pair);
+                    var sellPrice = LatestPrices.Values
+                        .FirstOrDefault(p => p.Exchange.ToLowerInvariant() == sellEx && p.TradingPair == pair);
+                    
+                    if (buyPrice != null && sellPrice != null && buyPrice.AskPrice > 0)
+                    {
+                        var spreadPct = (sellPrice.BidPrice - buyPrice.AskPrice) / buyPrice.AskPrice;
+                        var buyFee = GetExchangeFee(buyEx) / 100m;
+                        var sellFee = GetExchangeFee(sellEx) / 100m;
+                        // Threshold events removed in simplified UI
+                    }
+                }
+            }
+        }
+    }
+    
+    private List<MatrixCell> _cachedMatrixCells = new();
+    private DateTimeOffset _lastMatrixCompute = DateTimeOffset.MinValue;
+    
+    private List<MatrixCell> MatrixCells
+    {
+        get
+        {
+            var now = DateTimeOffset.UtcNow;
+            if ((now - _lastMatrixCompute) < TimeSpan.FromMilliseconds(900) && _cachedMatrixCells.Count > 0)
+            {
+                return _cachedMatrixCells;
+            }
+            _cachedMatrixCells = BuildMatrixCells();
+            _lastMatrixCompute = now;
+            return _cachedMatrixCells;
+        }
+    }
+
+    private List<MatrixCell> BuildMatrixCells()
+    {
+        var cells = new List<MatrixCell>();
+        var pairSpreads = BuildExchangePairSpreads();
+        
+        foreach (var kvp in pairSpreads)
+        {
+            var parts = kvp.Key.Split('→');
+            if (parts.Length != 2) continue;
+            
+            var buyEx = parts[0];
+            var sellEx = parts[1];
+            var buyFee = GetExchangeFee(buyEx) / 100m;
+            var sellFee = GetExchangeFee(sellEx) / 100m;
+            var netArr = kvp.Value.Values.Select(s => s - buyFee - sellFee).ToList();
+            if (!netArr.Any()) continue;
+            
+            var sorted = netArr.OrderBy(x => x).ToList();
+            var median = sorted.Count % 2 == 1 
+                ? sorted[sorted.Count / 2] 
+                : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2;
+            var count = netArr.Count(x => x >= MinSpread);
+            var maxNAI = netArr.Max();
+            
+            // Find best symbol
+            var bestSymbol = kvp.Value
+                .Select(kv => new { Symbol = kv.Key, NAI = kv.Value - buyFee - sellFee })
+                .OrderByDescending(x => x.NAI)
+                .FirstOrDefault()?.Symbol ?? "";
+            
+            // Get sparkline data (aggregate across all symbols for this route)
+            var sparkline = GetRouteSparkline(buyEx, sellEx);
+            
+            // Get hit indicators
+            var hits = _hitHistory.TryGetValue(kvp.Key, out var h) ? h : new List<bool>();
+            
+            cells.Add(new MatrixCell
+            {
+                Key = kvp.Key,
+                Buy = buyEx,
+                Sell = sellEx,
+                NAI = maxNAI,
+                Median = median,
+                BestSymbol = bestSymbol,
+                Count = count,
+                Sparkline = sparkline,
+                HitIndicators = hits.ToList()
+            });
+        }
+        
+        return cells;
+    }
+    
+    private Dictionary<string, Dictionary<string, decimal>> BuildExchangePairSpreads()
+    {
+        var spreads = new Dictionary<string, Dictionary<string, decimal>>();
+        
+        foreach (var buyEx in Exchanges)
+        {
+            foreach (var sellEx in Exchanges)
+            {
+                if (buyEx == sellEx) continue;
+                
+                var blockKey = $"{buyEx}→{sellEx}";
+                spreads[blockKey] = new Dictionary<string, decimal>();
+                
+                foreach (var pair in Symbols)
+                {
+                    var buyPrice = LatestPrices.Values
+                        .FirstOrDefault(p => p.Exchange.ToLowerInvariant() == buyEx && p.TradingPair == pair);
+                    var sellPrice = LatestPrices.Values
+                        .FirstOrDefault(p => p.Exchange.ToLowerInvariant() == sellEx && p.TradingPair == pair);
+                    
+                    if (buyPrice != null && sellPrice != null && buyPrice.AskPrice > 0)
+                    {
+                        spreads[blockKey][pair] = (sellPrice.BidPrice - buyPrice.AskPrice) / buyPrice.AskPrice;
+                    }
+                }
+            }
+        }
+        
+        return spreads.Where(kvp => kvp.Value.Any()).ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+    }
+    
+    private Dictionary<string, Dictionary<string, decimal>> ExchangePairBlocks => BuildExchangePairSpreads();
+    
+    private Dictionary<string, List<SpreadDataPoint>> SymbolSparklines
+    {
+        get
+        {
+            var series = new Dictionary<string, List<SpreadDataPoint>>();
+            
+            foreach (var symbol in Symbols)
+            {
+                var points = new List<SpreadDataPoint>();
+                var steps = 60;
+                
+                for (int i = -steps; i <= 0; i++)
+                {
+                    var maxSpread = decimal.MinValue;
+                    
+                    foreach (var buyEx in Exchanges)
+                    {
+                        foreach (var sellEx in Exchanges)
+                        {
+                            if (buyEx == sellEx) continue;
+                            
+                            var history = SpreadHistory.GetSpreadHistory(buyEx, sellEx, symbol);
+                            if (history.Count > 0)
+                            {
+                                var index = history.Count + i;
+                                if (index >= 0 && index < history.Count)
+                                {
+                                    var spreadPct = history[index].SpreadPercent;
+                                    var buyFee = GetExchangeFee(buyEx) / 100m;
+                                    var sellFee = GetExchangeFee(sellEx) / 100m;
+                                    var fees = buyFee + sellFee; // Always taker fees for both legs
+                                    var netPct = spreadPct - fees;
+                                    if (netPct > maxSpread) maxSpread = netPct;
+                                }
+                            }
+                        }
+                    }
+                    
+                    if (maxSpread != decimal.MinValue)
+                    {
+                        points.Add(new SpreadDataPoint
+                        {
+                            Timestamp = DateTimeOffset.UtcNow.AddSeconds(i),
+                            SpreadPercent = maxSpread * 100 // Convert to percentage
+                        });
+                    }
+                }
+                
+                if (points.Any())
+                {
+                    series[symbol] = points.TakeLast(60).ToList();
+                }
+            }
+            
+            return series;
+        }
+    }
+    
+    private IEnumerable<ArbitrageOpportunityDto> FilteredOpportunities
+    {
+        get
+        {
+            var filter = FilterText.ToLowerInvariant();
+            return Opportunities
+                .Where(o => string.IsNullOrEmpty(PairFilterBuy) || o.BuyExchange.ToLowerInvariant() == PairFilterBuy)
+                .Where(o => string.IsNullOrEmpty(PairFilterSell) || o.SellExchange.ToLowerInvariant() == PairFilterSell)
+                .Where(o => string.IsNullOrEmpty(filter) || 
+                           o.TradingPair.ToLowerInvariant().Contains(filter) ||
+                           o.BuyExchange.ToLowerInvariant().Contains(filter) ||
+                           o.SellExchange.ToLowerInvariant().Contains(filter))
+                .Where(o => NetPercent(o) >= MinSpread)
+                .OrderByDescending(o => NetPercent(o));
+        }
+    }
+    
+    private decimal NetPercent(ArbitrageOpportunityDto opp) => 
+        opp.SpreadPercent / 100m - (opp.BuyFeePercent / 100m) - (opp.SellFeePercent / 100m);
+    
+    private decimal EstimateLiquidity(ArbitrageOpportunityDto opp) =>
+        opp.MaxExecutableVolume > 0 ? Math.Min(opp.MaxExecutableVolume * 2, 2.5m) : 0.5m;
+    
+    private int EstimateLatency(ArbitrageOpportunityDto opp) =>
+        30 + new Random().Next(40);
+    
+    private decimal EstimateProfit(ArbitrageOpportunityDto opp) =>
+        opp.NaiPercent * Notional;
+    
+    private string GetCostTooltip(ArbitrageOpportunityDto opp)
+    {
+        if (opp.Costs == null) return "No cost breakdown available";
+        
+        return $"NAI% Breakdown:\n" +
+               $"Gross: {opp.SpreadPercent.ToString("F2")}%\n" +
+               $"━━━━━━━━━━\n" +
+               $"Buy Fee ({opp.BuyExchange}): -{opp.BuyFeePercent.ToString("F2")}%\n" +
+               $"Sell Fee ({opp.SellExchange}): -{opp.SellFeePercent.ToString("F2")}%\n" +
+               $"Slippage: -{(opp.Costs.Slippage * 100).ToString("F2")}%\n" +
+               $"Funding: -{(opp.Costs.Funding * 100).ToString("F2")}%\n" +
+               $"Transfer: -{(opp.Costs.Transfer * 100).ToString("F2")}%\n" +
+               $"FX: -{(opp.Costs.Fx * 100).ToString("F2")}%\n" +
+               $"Borrow: -{(opp.Costs.Borrow * 100).ToString("F2")}%\n" +
+               $"━━━━━━━━━━\n" +
+               $"NAI: {(opp.NaiPercent * 100).ToString("F2")}%";
+    }
+    
+    private decimal CalculateStability(List<SpreadDataPoint> points)
+    {
+        if (points.Count < 2) return 0;
+        
+        var values = points.Select(p => Math.Abs((double)p.SpreadPercent)).ToList();
+        var alpha = 0.15;
+        var ewma = values[0];
+        for (int i = 1; i < values.Count; i++)
+        {
+            ewma = alpha * values[i] + (1 - alpha) * ewma;
+        }
+        return (decimal)ewma;
+    }
+    
+    private decimal CalculateMedian(List<decimal> values)
+    {
+        if (!values.Any()) return 0;
+        var sorted = values.OrderBy(v => v).ToList();
+        return sorted.Count % 2 == 1 
+            ? sorted[sorted.Count / 2] 
+            : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2;
+    }
+    
+    private string GetSpreadColor(decimal spread)
+    {
+        var v = Math.Clamp(spread, -0.05m, 0.05m) / 0.05m;
+        if (v >= 0)
+        {
+            var g = (int)(160 + 95 * (double)v);
+            return $"rgb(30, {g}, 90)";
+        }
+        var r = (int)(180 + 60 * Math.Abs((double)v));
+        return $"rgb({r}, 60, 60)";
+    }
+    
+    private void HandleMinSpreadChange(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), out var value))
+        {
+            MinSpread = value;
+        }
+    }
+    
+    private void HandleNotionalChange(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var value))
+        {
+            Notional = value;
+        }
+    }
+    
+    private void HandlePairSelect((string Buy, string Sell) pair)
+    {
+        PairFilterBuy = pair.Buy;
+        PairFilterSell = pair.Sell;
+    }
+    
+    private void ClearPairFilter()
+    {
+        PairFilterBuy = null;
+        PairFilterSell = null;
+    }
+    
+    private decimal GetExchangeFee(string exchange)
+    {
+        var exchangeLower = exchange.ToLowerInvariant();
+        return ExchangeFees.TryGetValue(exchangeLower, out var fee) ? fee : 0.30m; // Default to 0.30% if unknown
+    }
+    
+    private string GetBestExchangePairForSymbol(string symbol)
+    {
+        decimal maxNai = decimal.MinValue;
+        string? bestPair = null;
+        
+        foreach (var buyEx in Exchanges)
+        {
+            foreach (var sellEx in Exchanges)
+            {
+                if (buyEx == sellEx) continue;
+                
+                var buyPrice = LatestPrices.Values
+                    .FirstOrDefault(p => p.Exchange.ToLowerInvariant() == buyEx && p.TradingPair == symbol);
+                var sellPrice = LatestPrices.Values
+                    .FirstOrDefault(p => p.Exchange.ToLowerInvariant() == sellEx && p.TradingPair == symbol);
+                
+                if (buyPrice != null && sellPrice != null && buyPrice.AskPrice > 0)
+                {
+                    var spreadPct = (sellPrice.BidPrice - buyPrice.AskPrice) / buyPrice.AskPrice;
+                    var buyFee = GetExchangeFee(buyEx) / 100m;
+                    var sellFee = GetExchangeFee(sellEx) / 100m;
+                    var nai = spreadPct - buyFee - sellFee;
+                    
+                    if (nai > maxNai)
+                    {
+                        maxNai = nai;
+                        bestPair = $"{buyEx} → {sellEx}";
+                    }
+                }
+            }
+        }
+        
+        return bestPair ?? "";
+    }
+    
+    private List<SpreadDataPoint> GetRouteSparkline(string buyEx, string sellEx)
+    {
+        var points = new List<SpreadDataPoint>();
+        var steps = 30;
+        var buyFee = GetExchangeFee(buyEx) / 100m;
+        var sellFee = GetExchangeFee(sellEx) / 100m;
+        
+        // For each time step, get the max NAI across all symbols for this route
+        for (int i = -steps; i <= 0; i++)
+        {
+            decimal maxNAI = decimal.MinValue;
+            
+            foreach (var symbol in Symbols)
+            {
+                var history = SpreadHistory.GetSpreadHistory(buyEx, sellEx, symbol);
+                if (history.Count > 0)
+                {
+                    var index = history.Count + i;
+                    if (index >= 0 && index < history.Count)
+                    {
+                        var spreadPct = history[index].SpreadPercent;
+                        var nai = spreadPct - buyFee - sellFee;
+                        if (nai > maxNAI) maxNAI = nai;
+                    }
+                }
+            }
+            
+            if (maxNAI != decimal.MinValue)
+            {
+                points.Add(new SpreadDataPoint
+                {
+                    Timestamp = DateTimeOffset.UtcNow.AddSeconds(i),
+                    SpreadPercent = maxNAI * 100 // Convert to percentage for display
+                });
+            }
+        }
+        
+        return points.TakeLast(60).ToList();
+    }
+}
+
+

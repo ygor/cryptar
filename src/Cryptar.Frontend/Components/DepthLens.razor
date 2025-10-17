@@ -1,0 +1,99 @@
+@* DepthLens: L2 orderbook visualization showing average fill prices *@
+@using Cryptar.Shared.Models
+@using System.Globalization
+
+<div class="depth-lens-container" title="L2 depth: Buy @FormatPrice(AvgBuyPrice) → Sell @FormatPrice(AvgSellPrice) (spread @FormatPct((AvgSellPrice - AvgBuyPrice) / AvgBuyPrice))">
+    @if (BuyOrderbook == null || SellOrderbook == null)
+    {
+        <div class="depth-lens-empty">—</div>
+    }
+    else
+    {
+        <svg class="depth-lens-svg" viewBox="0 0 60 24" xmlns="http://www.w3.org/2000/svg">
+            <!-- Background -->
+            <rect x="0" y="0" width="60" height="24" fill="#18181b" rx="2"/>
+            
+            <!-- Depth bars (simplified - only 3 levels) -->
+            @for (int i = 0; i < Math.Min(3, BuyOrderbook.BidLevels.Count); i++)
+            {
+                var bid = BuyOrderbook.BidLevels[i];
+                var width = Math.Min((decimal)(bid.Volume / MaxVolume * 25), 25m);
+                var y = 6 + i * 4;
+                <rect x="3" y="@y" width="@width.ToString(CultureInfo.InvariantCulture)" height="3" fill="#10b98150" rx="0.5"/>
+            }
+            
+            @for (int i = 0; i < Math.Min(3, SellOrderbook.AskLevels.Count); i++)
+            {
+                var ask = SellOrderbook.AskLevels[i];
+                var width = Math.Min((decimal)(ask.Volume / MaxVolume * 25), 25m);
+                var y = 6 + i * 4;
+                <rect x="@((32 + (25 - width)).ToString(CultureInfo.InvariantCulture))" y="@y" width="@width.ToString(CultureInfo.InvariantCulture)" height="3" fill="#ef444450" rx="0.5"/>
+            }
+            
+            <!-- Center line -->
+            <line x1="30" y1="4" x2="30" y2="20" stroke="#3f3f46" stroke-width="0.5"/>
+            
+            <!-- Average price markers -->
+            <circle cx="8" cy="12" r="1.5" fill="#10b981" />
+            <circle cx="52" cy="12" r="1.5" fill="#ef4444" />
+            <line x1="8" y1="12" x2="52" y2="12" stroke="#52525b" stroke-width="0.8"/>
+            
+            <!-- Spread indicator (compact) -->
+            <text x="30" y="22" class="depth-spread-label" text-anchor="middle" fill="#a1a1aa">
+                @FormatPct((AvgSellPrice - AvgBuyPrice) / AvgBuyPrice)
+            </text>
+        </svg>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public OrderbookSnapshot? BuyOrderbook { get; set; }
+    
+    [Parameter]
+    public OrderbookSnapshot? SellOrderbook { get; set; }
+    
+    [Parameter]
+    public decimal Notional { get; set; } = 1000m;
+    
+    private decimal AvgBuyPrice => CalculateAvgFillPrice(BuyOrderbook?.AskLevels.Prepend(BuyOrderbook.TopAsk).ToList(), Notional);
+    private decimal AvgSellPrice => CalculateAvgFillPrice(SellOrderbook?.BidLevels.Prepend(SellOrderbook.TopBid).ToList(), Notional);
+    private decimal MaxVolume => GetMaxVolume();
+    
+    private decimal CalculateAvgFillPrice(List<OrderbookLevel>? levels, decimal targetNotional)
+    {
+        if (levels == null || !levels.Any()) return 0m;
+        
+        decimal totalValue = 0m;
+        decimal totalVolume = 0m;
+        decimal remaining = targetNotional;
+        
+        foreach (var level in levels)
+        {
+            var volumeAtThisLevel = Math.Min(level.Volume, remaining / level.Price);
+            totalValue += volumeAtThisLevel * level.Price;
+            totalVolume += volumeAtThisLevel;
+            remaining -= volumeAtThisLevel * level.Price;
+            
+            if (remaining <= 0) break;
+        }
+        
+        return totalVolume > 0 ? totalValue / totalVolume : levels.First().Price;
+    }
+    
+    private decimal GetMaxVolume()
+    {
+        var maxBid = BuyOrderbook?.TopBid.Volume ?? 0m;
+        var maxAsk = SellOrderbook?.TopAsk.Volume ?? 0m;
+        return Math.Max(maxBid, maxAsk);
+    }
+    
+    private string FormatPrice(decimal price)
+    {
+        if (price == 0) return "—";
+        return price >= 1000 ? $"{price:N0}" : $"{price:F2}";
+    }
+    
+    private string FormatPct(decimal value) => $"{(value * 100).ToString("F2")}%";
+}
+

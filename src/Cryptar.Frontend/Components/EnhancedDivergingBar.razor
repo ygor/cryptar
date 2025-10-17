@@ -1,0 +1,150 @@
+@*
+Enhanced Diverging Bar with:
+- Zero-centered design
+- Break-even markers (fee thresholds)
+- 1%/2% tick marks
+- Optional execution fill overlay (hatched pattern)
+*@
+@using System.Globalization
+
+<div class="diverging-bar-container">
+    <!-- Zero axis -->
+    <div class="bar-axis" />
+    
+    <!-- Tick marks at 1% and 2% -->
+    <div class="bar-tick" style="left: @GetTickPosition(0.01m)" />
+    <div class="bar-tick" style="left: @GetTickPosition(0.02m)" />
+    <div class="bar-tick" style="left: @GetTickPosition(-0.01m)" />
+    <div class="bar-tick" style="left: @GetTickPosition(-0.02m)" />
+    
+    <!-- Break-even markers -->
+    <div class="bar-breakeven" style="left: @GetTickPosition(BreakEven)" title="Break-even (fees)" />
+    
+    <!-- Dynamic fill -->
+    <div class="bar-fill @fillSide" style="width: @fillWidth; background: @fillColor"></div>
+    
+    <!-- Execution overlay (hatched) -->
+    @if (FillRatio > 0)
+    {
+        <div class="bar-execution @fillSide" style="width: @executionWidth"></div>
+    }
+</div>
+
+<style>
+.diverging-bar-container {
+    position: relative;
+    height: 12px;
+    width: 100%;
+    border-radius: 9999px;
+    background: rgba(39, 39, 42, 0.6);
+    overflow: hidden;
+}
+
+.bar-axis {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    height: 100%;
+    width: 2px;
+    background: #3F3F46;
+    transform: translateX(-50%);
+}
+
+.bar-tick {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: 2px;
+    background: rgba(39, 39, 42, 0.8);
+}
+
+.bar-breakeven {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: 1px;
+    background: rgba(251, 191, 36, 0.8);
+    z-index: 2;
+}
+
+.bar-fill {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 9999px;
+}
+
+.bar-fill.right {
+    left: 50%;
+}
+
+.bar-fill.left {
+    right: 50%;
+}
+
+.bar-execution {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background-image: repeating-linear-gradient(
+        45deg,
+        rgba(255,255,255,0.25) 0,
+        rgba(255,255,255,0.25) 2px,
+        transparent 2px,
+        transparent 6px
+    );
+    z-index: 1;
+}
+
+.bar-execution.right {
+    left: 50%;
+}
+
+.bar-execution.left {
+    right: 50%;
+}
+</style>
+
+@code {
+    [Parameter]
+    public decimal Spread { get; set; }
+    
+    [Parameter]
+    public decimal BreakEven { get; set; } = 0.0015m;
+    
+    [Parameter]
+    public decimal MaxAbs { get; set; } = 0.05m;
+    
+    [Parameter]
+    public decimal FillRatio { get; set; } = 0m;
+    
+    private decimal clampedValue => Math.Clamp(Spread, -MaxAbs, MaxAbs);
+    private string fillSide => clampedValue >= 0 ? "right" : "left";
+    private decimal pctWidth => Math.Abs(clampedValue) / MaxAbs;
+    
+    private string fillWidth => $"{(double)(pctWidth * 50):F1}%";
+    private string executionWidth => $"{(double)(Math.Clamp(FillRatio, 0, 1) * pctWidth * 50):F1}%";
+    
+    private string fillColor
+    {
+        get
+        {
+            var v = clampedValue / MaxAbs;
+            if (v >= 0)
+            {
+                var g = (int)(160 + 95 * (double)v);
+                return $"rgb(30, {g}, 90)";
+            }
+            var r = (int)(180 + 60 * Math.Abs((double)v));
+            return $"rgb({r}, 60, 60)";
+        }
+    }
+    
+    private string GetTickPosition(decimal value)
+    {
+        var normalized = Math.Clamp(value / MaxAbs, -1, 1);
+        var percent = 50 + (double)normalized * 50;
+        return $"{percent:F1}%";
+    }
+}
+

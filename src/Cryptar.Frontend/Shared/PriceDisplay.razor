@@ -11,6 +11,12 @@
             <div class="price positive">
                 €@Price.BidPrice.ToString("N2")
             </div>
+            @if (Price.BidVolume.HasValue)
+            {
+                <span class="text-xs text-dark-500 font-mono">
+                    Vol: @Price.BidVolume.Value.ToString("F4")
+                </span>
+            }
         </div>
 
         <!-- Ask Price -->
@@ -19,6 +25,12 @@
             <div class="price negative">
                 €@Price.AskPrice.ToString("N2")
             </div>
+            @if (Price.AskVolume.HasValue)
+            {
+                <span class="text-xs text-dark-500 font-mono">
+                    Vol: @Price.AskVolume.Value.ToString("F4")
+                </span>
+            }
         </div>
     </div>
 

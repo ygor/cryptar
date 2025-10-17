@@ -1,3 +1,5 @@
+@import './design-system.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -8,7 +10,9 @@
   }
 
   body {
-    @apply bg-surface-base text-dark-200 font-sans antialiased;
+    background: #0A0F14; /* Match dashboard bg */
+    color: #EAF2F8;
+    @apply font-sans antialiased;
   }
 
   /* High-contrast typography for better readability */

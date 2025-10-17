@@ -60,10 +60,77 @@ public class ArbitrageOpportunityDto
     public decimal SellFeeAmount { get; set; }
     public decimal TotalFeesAmount => BuyFeeAmount + SellFeeAmount;
     
+    // Fee percentages (per-exchange specific)
+    public decimal BuyFeePercent { get; set; }
+    public decimal SellFeePercent { get; set; }
+    
     public DateTimeOffset DetectedAt { get; set; }
     
     // Viability status (Phase 3.7: continuous stream enhancement)
     public ViabilityStatus ViabilityStatus { get; set; }
+
+    // Feature 003 (Phase 3 - T020): Volume and orderbook depth fields
+    
+    /// <summary>
+    /// Available volume on the buy side (top ask level) in base currency (e.g., BTC).
+    /// </summary>
+    public decimal BuyVolumeAvailable { get; init; }
+    
+    /// <summary>
+    /// Available volume on the sell side (top bid level) in base currency (e.g., BTC).
+    /// </summary>
+    public decimal SellVolumeAvailable { get; init; }
+    
+    /// <summary>
+    /// Maximum executable volume for this opportunity without slippage.
+    /// Equal to Min(BuyVolumeAvailable, SellVolumeAvailable).
+    /// </summary>
+    public decimal MaxExecutableVolume { get; init; }
+    
+    /// <summary>
+    /// Timestamp of the oldest orderbook used in this opportunity.
+    /// Used for staleness detection (opportunities based on stale orderbooks should be discarded).
+    /// </summary>
+    public DateTimeOffset OrderbookTimestamp { get; init; }
+    
+    /// <summary>
+    /// Optional: Full orderbook snapshot for the buy exchange.
+    /// Used for frontend orderbook depth expansion and slippage calculation.
+    /// </summary>
+    public Cryptar.Shared.Models.OrderbookSnapshot? BuyOrderbook { get; init; }
+    
+    /// <summary>
+    /// Optional: Full orderbook snapshot for the sell exchange.
+    /// Used for frontend orderbook depth expansion and slippage calculation.
+    /// </summary>
+    public Cryptar.Shared.Models.OrderbookSnapshot? SellOrderbook { get; init; }
+    
+    // Enhanced metrics for comprehensive dashboard
+    
+    /// <summary>
+    /// NAI (Net-After-All-In) percentage - gross spread minus all costs
+    /// </summary>
+    public decimal NaiPercent { get; set; }
+    
+    /// <summary>
+    /// Detailed cost breakdown
+    /// </summary>
+    public Cryptar.Shared.Models.OpportunityCosts? Costs { get; set; }
+    
+    /// <summary>
+    /// Operational readiness status
+    /// </summary>
+    public Cryptar.Shared.Models.OperationalReadiness? Readiness { get; set; }
+    
+    /// <summary>
+    /// Estimated latency in milliseconds
+    /// </summary>
+    public int? LatencyMs { get; set; }
+    
+    /// <summary>
+    /// Liquidity score (0.5 - 2.5, higher is better)
+    /// </summary>
+    public decimal LiquidityScore { get; set; }
 
     public static decimal CalculateSpreadPercent(decimal buyPrice, decimal sellPrice)
     {

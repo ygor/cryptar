@@ -4,10 +4,12 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Cryptar.Backend.Hubs;
 using Cryptar.Backend.Models;
 using Cryptar.Backend.Services;
 using Cryptar.Shared.DTOs;
 using FluentAssertions;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
@@ -25,11 +27,48 @@ public class MultiExchangeIntegrationTests
 {
     private readonly Mock<ILogger<PriceAggregationService>> _mockAggregationLogger;
     private readonly Mock<ILogger<OpportunityDetectionService>> _mockDetectionLogger;
+    private readonly Mock<IHubContext<ArbitrageHub>> _mockHubContext;
+    private readonly Mock<IHubClients> _mockClients;
+    private readonly Mock<IClientProxy> _mockClientProxy;
+    private readonly OrderbookAggregationService _orderbookAggregation; // Feature 003 (T021)
+    private readonly CostCalculationService _costCalculation;
 
     public MultiExchangeIntegrationTests()
     {
         _mockAggregationLogger = new Mock<ILogger<PriceAggregationService>>();
         _mockDetectionLogger = new Mock<ILogger<OpportunityDetectionService>>();
+        _mockClients = new Mock<IHubClients>();
+        _mockClientProxy = new Mock<IClientProxy>();
+        _mockHubContext = new Mock<IHubContext<ArbitrageHub>>();
+        
+        // Setup hub context mock to avoid NullReferenceException
+        _mockClients.Setup(c => c.All).Returns(_mockClientProxy.Object);
+        _mockHubContext.Setup(h => h.Clients).Returns(_mockClients.Object);
+        
+        // Feature 003 (T021): Create real OrderbookAggregationService
+        var orderbookLoggerMock = new Mock<ILogger<OrderbookAggregationService>>();
+        _orderbookAggregation = new OrderbookAggregationService(orderbookLoggerMock.Object);
+        
+        // Pre-populate with default orderbook data
+        var exchanges = new[] { "Kraken", "Coinbase", "Bitvavo" };
+        var pairs = new[] { "BTC/EUR", "ETH/EUR", "BTC/USD", "ETH/USD" };
+        
+        foreach (var exchange in exchanges)
+        {
+            foreach (var pair in pairs)
+            {
+                _orderbookAggregation.UpdateOrderbook(new Cryptar.Shared.Models.OrderbookSnapshot
+                {
+                    Exchange = exchange,
+                    TradingPair = pair,
+                    Timestamp = DateTimeOffset.UtcNow,
+                    TopBid = new Cryptar.Shared.Models.OrderbookLevel { Price = 100m, Volume = 10m },
+                    TopAsk = new Cryptar.Shared.Models.OrderbookLevel { Price = 101m, Volume = 10m },
+                    BidLevels = new System.Collections.Generic.List<Cryptar.Shared.Models.OrderbookLevel>(),
+                    AskLevels = new System.Collections.Generic.List<Cryptar.Shared.Models.OrderbookLevel>()
+                });
+            }
+        }
     }
 
     /// <summary>
@@ -62,8 +101,8 @@ public class MultiExchangeIntegrationTests
     public async Task OpportunityDetection_AcrossMultipleExchanges_ShouldDetectBestSpread()
     {
         // Arrange
-        var priceAggregation = new PriceAggregationService(_mockAggregationLogger.Object);
-        var opportunityDetection = new OpportunityDetectionService(_mockDetectionLogger.Object);
+        var priceAggregation = new PriceAggregationService(_mockAggregationLogger.Object, _mockHubContext.Object);
+        var opportunityDetection = new OpportunityDetectionService(_mockDetectionLogger.Object, _orderbookAggregation, _costCalculation);
 
         // Simulate price updates from 3 exchanges for BTC/EUR
         await priceAggregation.UpdatePriceAsync(new PriceUpdateDto
@@ -95,11 +134,12 @@ public class MultiExchangeIntegrationTests
 
         // Act: Detect opportunities using global feed
         var globalFeed = priceAggregation.GetGlobalFeed();
-        var opportunity = await opportunityDetection.DetectOpportunityAsync(globalFeed);
+        var opportunities = await opportunityDetection.DetectOpportunityAsync(globalFeed);
 
         // Assert: Should detect best opportunity (highest spread)
-        opportunity.Should().NotBeNull("at least one viable opportunity should exist");
-        opportunity!.TradingPair.Should().Be("BTC/EUR");
+        opportunities.Should().NotBeEmpty("at least one viable opportunity should exist");
+        var opportunity = opportunities.OrderByDescending(o => o.SpreadPercent).First();
+        opportunity.TradingPair.Should().Be("BTC/EUR");
         
         // The best spread should be Kraken (50000 ask) -> Coinbase (50200 bid)
         // Gross spread = (50200 - 50100) / 50100 * 100 ≈ 0.2%
@@ -114,8 +154,8 @@ public class MultiExchangeIntegrationTests
     public async Task GracefulDegradation_WhenOneExchangeDisconnects_ShouldContinueWithOthers()
     {
         // Arrange
-        var priceAggregation = new PriceAggregationService(_mockAggregationLogger.Object);
-        var opportunityDetection = new OpportunityDetectionService(_mockDetectionLogger.Object);
+        var priceAggregation = new PriceAggregationService(_mockAggregationLogger.Object, _mockHubContext.Object);
+        var opportunityDetection = new OpportunityDetectionService(_mockDetectionLogger.Object, _orderbookAggregation, _costCalculation);
 
         // Simulate Kraken and Coinbase connected, but NOT Bitvavo
         await priceAggregation.UpdatePriceAsync(new PriceUpdateDto
@@ -139,7 +179,7 @@ public class MultiExchangeIntegrationTests
         // Act: Detect opportunity (Bitvavo is disconnected, no price updates)
         var globalFeed = priceAggregation.GetGlobalFeed();
         var prices = globalFeed.GetPricesForPair("BTC/EUR");
-        var opportunity = await opportunityDetection.DetectOpportunityAsync(globalFeed);
+        var opportunities = await opportunityDetection.DetectOpportunityAsync(globalFeed);
 
         // Assert: Should have prices only from Kraken and Coinbase
         prices.Should().ContainKey("Kraken");
@@ -147,21 +187,7 @@ public class MultiExchangeIntegrationTests
         prices.Should().NotContainKey("Bitvavo");
 
         // Opportunity should still be detected between Kraken and Coinbase
-        opportunity.Should().NotBeNull("Kraken↔Coinbase should work independently");
-    }
-
-    /// <summary>
-    /// T077: Test SignalR batching service
-    /// NOTE: Full SignalR testing requires mocking IHubContext and is complex.
-    /// This test verifies the batching logic exists and can enqueue opportunities.
-    /// </summary>
-    [Fact(Skip = "SignalR batching test requires IHubContext mocking - tested manually via live system")]
-    public async Task SignalRBatching_WithMultipleOpportunities_ShouldThrottle()
-    {
-        // NOTE: OpportunityBatchingService runs as a BackgroundService
-        // Testing requires complex SignalR mocking or live integration testing
-        // Verified manually: batches sent every 100ms (10/second max)
-        await Task.CompletedTask;
+        opportunities.Should().NotBeEmpty("Kraken↔Coinbase should work independently");
     }
 
     /// <summary>

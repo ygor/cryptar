@@ -37,6 +37,8 @@ try
     builder.Services.AddSingleton<OpportunityHistory>(sp => new OpportunityHistory(10));
     builder.Services.AddSingleton<SignalRThrottleService>();
     builder.Services.AddSingleton<ExchangeHealthService>(); // Feature 002 (T033): Health tracking
+builder.Services.AddSingleton<CostCalculationService>(); // Comprehensive cost calculation (NAI model)
+    builder.Services.AddSingleton<OrderbookAggregationService>(); // Feature 003 (T015): Orderbook aggregation
 
     // Register health checks
     builder.Services.AddHealthChecks()

@@ -22,6 +22,7 @@ public class ArbitrageHubIntegrationTests
 {
     private readonly Mock<KrakenWebSocketClient> _mockKrakenClient;
     private readonly Mock<CoinbaseWebSocketClient> _mockCoinbaseClient;
+    private readonly Mock<BitvvoWebSocketClient> _mockBitvavoClient;
     private readonly OpportunityHistory _opportunityHistory;
     private readonly ExchangeHealthService _exchangeHealthService; // Feature 002 (T034)
     private readonly Mock<ILogger<ArbitrageHub>> _mockLogger;
@@ -33,6 +34,9 @@ public class ArbitrageHubIntegrationTests
             null!);
         _mockCoinbaseClient = new Mock<CoinbaseWebSocketClient>(
             Mock.Of<ILogger<CoinbaseWebSocketClient>>(),
+            null!);
+        _mockBitvavoClient = new Mock<BitvvoWebSocketClient>(
+            Mock.Of<ILogger<BitvvoWebSocketClient>>(),
             null!);
         _opportunityHistory = new OpportunityHistory(10);
         _mockLogger = new Mock<ILogger<ArbitrageHub>>();
@@ -46,11 +50,17 @@ public class ArbitrageHubIntegrationTests
 
     private ArbitrageHub CreateHub(Mock<IHubCallerClients> mockClients)
     {
+        // Feature 003 (T030): Create orderbook aggregation service for tests
+        var orderbookLoggerMock = new Mock<ILogger<OrderbookAggregationService>>();
+        var orderbookAggregation = new OrderbookAggregationService(orderbookLoggerMock.Object);
+        
         var hub = new ArbitrageHub(
             _mockKrakenClient.Object,
             _mockCoinbaseClient.Object,
+            _mockBitvavoClient.Object,
             _opportunityHistory,
             _exchangeHealthService, // Feature 002 (T034)
+            orderbookAggregation, // Feature 003 (T030)
             _mockLogger.Object)
         {
             Clients = mockClients.Object

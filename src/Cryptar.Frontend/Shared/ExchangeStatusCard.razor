@@ -42,10 +42,18 @@ Trading terminal style with dense, crisp price display
                             <div class="bid-cell">
                                 <span class="cell-label">BID</span>
                                 <span class="cell-value bid-value">€@price.BidPrice.ToString("N2")</span>
+                                @if (price.BidVolume.HasValue)
+                                {
+                                    <span class="cell-volume">@price.BidVolume.Value.ToString("F4") BTC</span>
+                                }
                             </div>
                             <div class="ask-cell">
                                 <span class="cell-label">ASK</span>
                                 <span class="cell-value ask-value">€@price.AskPrice.ToString("N2")</span>
+                                @if (price.AskVolume.HasValue)
+                                {
+                                    <span class="cell-volume">@price.AskVolume.Value.ToString("F4") BTC</span>
+                                }
                             </div>
                         </div>
                     </div>
@@ -71,18 +79,18 @@ Trading terminal style with dense, crisp price display
 }
 
 <style>
-/* Professional Trading Terminal Exchange Card */
+/* Professional Trading Terminal Exchange Card - Using Design System */
 .exchange-terminal-card {
-    background: linear-gradient(180deg, #0E1117 0%, #0A0D12 100%);
-    border: 1px solid #1E2329;
-    border-radius: 4px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
     overflow: hidden;
-    transition: all 180ms ease;
+    transition: all var(--transition-base);
 }
 
 .exchange-terminal-card:hover {
-    border-color: #2C3139;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-md);
 }
 
 /* Header */
@@ -90,41 +98,41 @@ Trading terminal style with dense, crisp price display
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 12px;
-    background: linear-gradient(180deg, #151A21 0%, #0E1117 100%);
-    border-bottom: 1px solid #1E2329;
+    padding: var(--space-3);
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border-default);
 }
 
 .header-content {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
 }
 
 .status-indicator {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-full);
     flex-shrink: 0;
 }
 
 .status-indicator.status-connected {
-    background: #10B981;
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+    background: var(--status-success);
+    box-shadow: var(--shadow-glow-success);
 }
 
 .status-indicator.status-disconnected {
-    background: #EF4444;
-    box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
+    background: var(--status-danger);
+    box-shadow: var(--shadow-glow-danger);
 }
 
 .status-indicator.status-reconnecting {
-    background: #F59E0B;
+    background: var(--status-warning);
     animation: pulse 2s ease-in-out infinite;
 }
 
 .status-indicator.status-error {
-    background: #DC2626;
+    background: var(--status-danger);
 }
 
 @@keyframes pulse {
@@ -133,26 +141,26 @@ Trading terminal style with dense, crisp price display
 }
 
 .exchange-name {
-    font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-    color: #F0F0F0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    letter-spacing: 0.05em;
+    color: var(--text-primary);
 }
 
 .latency-display {
-    font-family: 'SF Mono', monospace;
-    font-size: 9px;
-    color: #71757D;
-    padding: 2px 6px;
-    background: #1E2329;
-    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+    padding: var(--space-1) var(--space-2);
+    background: var(--bg-primary);
+    border-radius: var(--radius-sm);
     font-variant-numeric: tabular-nums;
 }
 
 .latency-display.latency-high {
-    color: #F59E0B;
-    background: rgba(245, 158, 11, 0.1);
+    color: var(--status-warning);
+    background: var(--status-warning-bg);
 }
 
 /* Price Grid */
@@ -163,9 +171,9 @@ Trading terminal style with dense, crisp price display
 }
 
 .price-ticker {
-    padding: 10px 12px;
-    border-bottom: 1px solid #1E2329;
-    transition: background-color 150ms ease;
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--border-default);
+    transition: background-color var(--transition-fast);
 }
 
 .price-ticker:last-child {
@@ -173,7 +181,7 @@ Trading terminal style with dense, crisp price display
 }
 
 .price-ticker:hover {
-    background: #151A21;
+    background: var(--bg-elevated);
 }
 
 /* Ticker Header */
@@ -181,90 +189,98 @@ Trading terminal style with dense, crisp price display
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-2);
 }
 
 .pair-symbol {
-    font-family: 'SF Mono', monospace;
-    font-size: 11px;
-    font-weight: 700;
-    color: #0052FF;
-    letter-spacing: 0.3px;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--font-bold);
+    color: var(--accent-primary);
+    letter-spacing: 0.05em;
 }
 
 .spread-indicator {
-    font-family: 'SF Mono', monospace;
-    font-size: 9px;
-    font-weight: 600;
-    padding: 2px 6px;
-    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
     font-variant-numeric: tabular-nums;
 }
 
 .spread-indicator.spread-tight {
-    background: rgba(16, 185, 129, 0.15);
-    color: #10B981;
-    border: 1px solid rgba(16, 185, 129, 0.3);
+    background: var(--status-success-bg);
+    color: var(--status-success);
+    border: 1px solid var(--status-success-border);
 }
 
 .spread-indicator.spread-normal {
-    background: rgba(245, 158, 11, 0.15);
-    color: #F59E0B;
-    border: 1px solid rgba(245, 158, 11, 0.3);
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
+    border: 1px solid var(--status-warning-border);
 }
 
 .spread-indicator.spread-wide {
-    background: rgba(239, 68, 68, 0.15);
-    color: #EF4444;
-    border: 1px solid rgba(239, 68, 68, 0.3);
+    background: var(--status-danger-bg);
+    color: var(--status-danger);
+    border: 1px solid var(--status-danger-border);
 }
 
 /* Bid/Ask Grid */
 .bid-ask-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--space-2);
 }
 
 .bid-cell,
 .ask-cell {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 6px 8px;
-    background: #0A0D12;
-    border-radius: 3px;
-    border: 1px solid #1E2329;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    background: var(--bg-primary);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-default);
 }
 
 .bid-cell {
-    border-left: 2px solid #10B981;
+    border-left: 2px solid var(--status-success);
 }
 
 .ask-cell {
-    border-left: 2px solid #EF4444;
+    border-left: 2px solid var(--status-danger);
 }
 
 .cell-label {
-    font-size: 8px;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    color: #71757D;
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    letter-spacing: 0.05em;
+    color: var(--text-tertiary);
 }
 
 .cell-value {
-    font-family: 'SF Mono', monospace;
-    font-size: 11px;
-    font-weight: 600;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
     font-variant-numeric: tabular-nums;
 }
 
 .bid-value {
-    color: #10B981;
+    color: var(--status-success);
 }
 
 .ask-value {
-    color: #EF4444;
+    color: var(--status-danger);
+}
+
+.cell-volume {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--font-medium);
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
 }
 
 /* No Data State */
@@ -273,16 +289,16 @@ Trading terminal style with dense, crisp price display
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 32px 16px;
-    gap: 12px;
+    padding: var(--space-8) var(--space-4);
+    gap: var(--space-3);
 }
 
 .loading-pulse {
     width: 32px;
     height: 32px;
-    border: 2px solid #1E2329;
-    border-top-color: #0052FF;
-    border-radius: 50%;
+    border: 2px solid var(--border-default);
+    border-top-color: var(--accent-primary);
+    border-radius: var(--radius-full);
     animation: spin 1s linear infinite;
 }
 
@@ -291,26 +307,26 @@ Trading terminal style with dense, crisp price display
 }
 
 .no-data-text {
-    font-size: 11px;
-    color: #4E5359;
+    font-size: var(--text-sm);
+    color: var(--text-tertiary);
     font-style: italic;
 }
 
 /* Card Footer (Issues) */
 .card-footer {
-    padding: 8px 12px;
-    background: #151A21;
-    border-top: 1px solid #1E2329;
+    padding: var(--space-2) var(--space-3);
+    background: var(--bg-elevated);
+    border-top: 1px solid var(--border-default);
 }
 
 .issue-badge {
-    font-size: 9px;
-    color: #F59E0B;
-    background: rgba(245, 158, 11, 0.1);
-    padding: 3px 8px;
-    border-radius: 3px;
-    border: 1px solid rgba(245, 158, 11, 0.2);
-    font-weight: 600;
+    font-size: var(--text-xs);
+    color: var(--status-warning);
+    background: var(--status-warning-bg);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--status-warning-border);
+    font-weight: var(--font-semibold);
 }
 </style>
 

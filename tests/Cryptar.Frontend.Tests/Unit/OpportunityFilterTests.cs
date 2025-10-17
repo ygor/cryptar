@@ -167,7 +167,7 @@ public class OpportunityFilterTests
         cleared.SelectedPairs.Should().BeEmpty();
         cleared.SelectedExchangeCombinations.Should().BeEmpty();
         cleared.SelectedStatuses.Should().BeEmpty();
-        cleared.MinProfitThreshold.Should().Be(0m);
+        cleared.MinProfitThreshold.Should().Be(-2m); // Updated default
         cleared.SortBy.Should().Be("NetProfit", "default sort");
         cleared.SortDirection.Should().Be("Desc", "default direction");
     }
@@ -228,7 +228,7 @@ public class OpportunityFilterTests
 
         // Assert
         updated.MinProfitThreshold.Should().Be(2.5m);
-        filter.MinProfitThreshold.Should().Be(0m, "original should be unchanged");
+        filter.MinProfitThreshold.Should().Be(-2m, "original should be unchanged"); // Updated default
     }
 
     [Fact]

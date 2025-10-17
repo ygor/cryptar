@@ -1,0 +1,14 @@
+{
+  "method": "subscribe",
+  "result": {
+    "channel": "book",
+    "depth": 5,
+    "snapshot": true,
+    "symbol": "BTC/EUR"
+  },
+  "success": true,
+  "time_in": "2025-10-11T10:15:23.123456Z",
+  "time_out": "2025-10-11T10:15:23.234567Z"
+}
+
+

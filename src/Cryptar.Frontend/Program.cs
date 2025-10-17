@@ -22,6 +22,12 @@ builder.Services.AddScoped<ViewStateService>();
 // Register configuration service for dynamic filters
 builder.Services.AddScoped<ConfigService>();
 
+// Register spread history service for sparklines
+builder.Services.AddSingleton<SpreadHistoryService>();
+
+// Register threshold event service
+builder.Services.AddSingleton<ThresholdEventService>();
+
 // Configure Logging
 builder.Logging.SetMinimumLevel(LogLevel.Information);
 builder.Logging.AddFilter("Microsoft.AspNetCore.SignalR", LogLevel.Information);

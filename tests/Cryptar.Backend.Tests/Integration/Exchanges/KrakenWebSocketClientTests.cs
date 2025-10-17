@@ -94,46 +94,6 @@ public class KrakenWebSocketClientTests
         subscriptionMessage.Should().ContainAny("BTCEUR", "BTC/EUR", "BTC", "EUR");
     }
 
-    [Fact(Skip = "Message exchange testing with mock server requires more sophisticated async message handling")]
-    public async Task OnPriceUpdate_WithMockServer_ShouldReceiveAndParseTickerUpdates()
-    {
-        // Arrange
-        using var mockServer = new KrakenMockServer();
-        mockServer.Start();
-        
-        var client = new KrakenWebSocketClient(_loggerMock.Object, mockServer.Url);
-        PriceUpdateDto? receivedUpdate = null;
-        var updateReceived = new TaskCompletionSource<bool>();
-
-        client.OnPriceUpdate += (update) =>
-        {
-            receivedUpdate = update;
-            updateReceived.TrySetResult(true);
-        };
-
-        // Act
-        await client.ConnectAsync(CancellationToken.None);
-        await Task.Delay(500); // Allow connection to establish
-        await client.SubscribeAsync("BTC/EUR", CancellationToken.None);
-        await Task.Delay(500); // Allow subscription to complete
-        
-        // Send a ticker update from mock server
-        mockServer.SendTickerUpdate("BTC/EUR", bid: 85432.10m, ask: 85437.50m);
-        await Task.Delay(500); // Give mock server time to send the message
-        
-        // Wait for price update event
-        var received = await Task.WhenAny(updateReceived.Task, Task.Delay(TimeSpan.FromSeconds(3)));
-
-        // Assert
-        received.Should().Be(updateReceived.Task, "should receive price update from mock server");
-        receivedUpdate.Should().NotBeNull("price update should be received and parsed");
-        receivedUpdate!.Exchange.Should().Be("Kraken");
-        receivedUpdate.TradingPair.Should().Be("BTC/EUR");
-        receivedUpdate.BidPrice.Should().Be(85432.10m, "bid price should match mock data");
-        receivedUpdate.AskPrice.Should().Be(85437.50m, "ask price should match mock data");
-        receivedUpdate.Timestamp.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(5));
-    }
-
     /// <summary>
     /// Contract test: Verifies parsing of Kraken WebSocket v2 ticker update message.
     /// Message format documented in: specs/001-show-realtime-arbitrage/contracts/exchange-websocket-formats.md
@@ -171,43 +131,6 @@ public class KrakenWebSocketClientTests
         update.BidPrice.Should().Be(50000.00m, "bid price must be parsed as decimal");
         update.AskPrice.Should().Be(50005.00m, "ask price must be parsed as decimal");
         update.AskPrice.Should().BeGreaterThanOrEqualTo(update.BidPrice, "ask must be >= bid");
-    }
-
-    [Fact(Skip = "Reconnection testing with mock server requires more sophisticated implementation")]
-    public async Task Reconnect_WithMockServer_ShouldAttemptReconnection()
-    {
-        // NOTE: This test is skipped because testing reconnection behavior with a mock WebSocket server
-        // is complex and requires more sophisticated infrastructure than the current implementation.
-        // The reconnection logic is better tested through:
-        // 1. The Reconnect_ShouldRespectMaxBackoff_Of32Seconds test (tests policy config)
-        // 2. Manual/exploratory testing with live connections
-        // 3. Future: More sophisticated mock infrastructure with connection lifecycle control
-        
-        // Arrange
-        using var mockServer = new KrakenMockServer();
-        mockServer.Start();
-        
-        var client = new KrakenWebSocketClient(_loggerMock.Object, mockServer.Url);
-        var reconnectAttempts = new List<DateTimeOffset>();
-
-        client.OnReconnecting += () =>
-        {
-            reconnectAttempts.Add(DateTimeOffset.UtcNow);
-        };
-
-        // Act
-        await client.ConnectAsync(CancellationToken.None);
-        await Task.Delay(200); // Allow connection to establish
-        
-        // Simulate disconnection by stopping the mock server
-        await mockServer.SimulateDisconnect();
-        
-        // Wait for reconnection attempts
-        await Task.Delay(TimeSpan.FromSeconds(3));
-
-        // Assert
-        reconnectAttempts.Should().HaveCountGreaterThanOrEqualTo(1, 
-            "client should attempt reconnection when connection is lost");
     }
 
     [Fact]

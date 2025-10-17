@@ -33,8 +33,11 @@ public class PriceAggregationService
     /// </summary>
     public async Task UpdatePriceAsync(PriceUpdateDto priceUpdate)
     {
-        _logger.LogInformation("📥 Received price update from {Exchange}: {TradingPair} Bid={Bid} Ask={Ask}",
-            priceUpdate.Exchange, priceUpdate.TradingPair, priceUpdate.BidPrice, priceUpdate.AskPrice);
+        var volumeInfo = priceUpdate.BidVolume.HasValue && priceUpdate.AskVolume.HasValue 
+            ? $" BidVol={priceUpdate.BidVolume:F4} AskVol={priceUpdate.AskVolume:F4}"
+            : "";
+        _logger.LogInformation("📥 Received price update from {Exchange}: {TradingPair} Bid={Bid} Ask={Ask}{VolumeInfo}",
+            priceUpdate.Exchange, priceUpdate.TradingPair, priceUpdate.BidPrice, priceUpdate.AskPrice, volumeInfo);
 
         // Validate price update
         if (!priceUpdate.IsValid())
@@ -66,7 +69,7 @@ public class PriceAggregationService
             priceUpdate.Exchange, priceUpdate.TradingPair);
 
         // Emit event with trading pair for opportunity detection
-        _logger.LogDebug("📢 Emitting PriceFeedUpdated event for {Exchange}/{TradingPair}",
+        _logger.LogInformation("📢 Emitting PriceFeedUpdated event for {Exchange}/{TradingPair}",
             priceUpdate.Exchange, priceUpdate.TradingPair);
         OnPriceFeedUpdated?.Invoke(_globalFeed, priceUpdate.TradingPair);
     }

@@ -46,9 +46,17 @@ echo ""
 # Store PIDs for cleanup
 BACKEND_PID=""
 FRONTEND_PID=""
+_CLEANUP_DONE=""
 
 # Function to cleanup on exit
 cleanup() {
+    # Prevent re-entrancy (e.g., EXIT after INT)
+    trap - INT TERM EXIT
+    set +e
+    if [ -n "$_CLEANUP_DONE" ]; then
+        return
+    fi
+    _CLEANUP_DONE=1
     echo ""
     echo "${BLUE}🛑 Stopping services...${NC}"
     
@@ -87,8 +95,8 @@ cleanup() {
     exit 0
 }
 
-# Trap Ctrl+C and other signals
-trap cleanup INT TERM EXIT
+# Trap Ctrl+C and termination (avoid EXIT to prevent double-invoke)
+trap cleanup INT TERM
 
 # Start backend in background
 (

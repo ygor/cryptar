@@ -1,0 +1,29 @@
+{
+  "channel": "book",
+  "type": "update",
+  "data": [
+    {
+      "symbol": "BTC/EUR",
+      "bids": [
+        {
+          "price": 58202.0,
+          "qty": 0.75
+        },
+        {
+          "price": 58195.0,
+          "qty": 0.0
+        }
+      ],
+      "asks": [
+        {
+          "price": 58218.5,
+          "qty": 1.2
+        }
+      ],
+      "checksum": 3894221532,
+      "timestamp": "2025-10-11T10:15:24.123456Z"
+    }
+  ]
+}
+
+

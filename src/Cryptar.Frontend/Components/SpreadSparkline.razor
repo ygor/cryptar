@@ -1,0 +1,238 @@
+@*
+Sparkline component showing rolling 60-180s spread history
+Shows temporal patterns to identify persistent vs fleeting opportunities
+*@
+
+<div class="@ContainerClass">
+    @if (ShowLabel)
+    {
+        <div class="sparkline-label">@Symbol</div>
+    }
+    <div class="sparkline-chart-wrapper">
+        <svg class="sparkline-svg" viewBox="0 0 @Width @Height" preserveAspectRatio="none">
+            <!-- Threshold line -->
+            <line 
+                x1="0" 
+                y1="@GetYPosition(ThresholdPercent)" 
+                x2="@Width" 
+                y2="@GetYPosition(ThresholdPercent)" 
+                stroke="#52525B" 
+                stroke-width="1" 
+                stroke-dasharray="2,2" />
+            
+            <!-- Zero line -->
+            <line 
+                x1="0" 
+                y1="@GetYPosition(0)" 
+                x2="@Width" 
+                y2="@GetYPosition(0)" 
+                stroke="#3F3F46" 
+                stroke-width="1" />
+            
+            <!-- Sparkline path -->
+            @if (DataPoints.Count >= 2)
+            {
+                <polyline 
+                    points="@GetPolylinePoints()" 
+                    fill="none" 
+                    stroke="@GetStrokeColor()" 
+                    stroke-width="1.5" 
+                    stroke-linecap="round" 
+                    stroke-linejoin="round" />
+                
+                <!-- Current value dot -->
+                var lastPoint = DataPoints.Last();
+                var lastX = GetXPosition(DataPoints.Count - 1);
+                var lastY = GetYPosition(lastPoint.SpreadPercent);
+                <circle 
+                    cx="@lastX" 
+                    cy="@lastY" 
+                    r="2.5" 
+                    fill="@GetDotColor(lastPoint.SpreadPercent)" 
+                    stroke="#18181B" 
+                    stroke-width="1" />
+            }
+        </svg>
+    </div>
+    @if (ShowValue)
+    {
+        <div class="sparkline-value @GetValueClass()">
+            @if (DataPoints.Any())
+            {
+                @DataPoints.Last().SpreadPercent.ToString("F2")<span class="value-unit">%</span>
+            }
+            else
+            {
+                <span class="na-text">—</span>
+            }
+        </div>
+    }
+</div>
+
+<style>
+.sparkline-container {
+    display: grid;
+    grid-template-columns: 100px 1fr 70px;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+}
+
+.sparkline-container.no-value {
+    grid-template-columns: 100px 1fr;
+}
+
+.sparkline-container.no-label {
+    grid-template-columns: 1fr 70px;
+}
+
+.sparkline-container.no-label.no-value {
+    grid-template-columns: 1fr;
+}
+
+.sparkline-label {
+    font-size: 12px;
+    font-family: 'SF Mono', 'Monaco', monospace;
+    color: #71717A;
+    font-weight: 500;
+}
+
+.sparkline-chart-wrapper {
+    position: relative;
+    height: 40px;
+    background: rgba(39, 39, 42, 0.3);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.sparkline-svg {
+    width: 100%;
+    height: 100%;
+}
+
+.sparkline-value {
+    text-align: right;
+    font-size: 13px;
+    font-weight: 700;
+    font-family: 'SF Mono', 'Monaco', monospace;
+    transition: color 0.2s ease;
+}
+
+.sparkline-value.positive {
+    color: #10B981;
+}
+
+.sparkline-value.negative {
+    color: #EF4444;
+}
+
+.sparkline-value.neutral {
+    color: #71717A;
+}
+
+.value-unit {
+    font-size: 10px;
+    opacity: 0.7;
+    margin-left: 1px;
+}
+
+.na-text {
+    color: #52525B;
+    font-weight: 400;
+}
+</style>
+
+@code {
+    [Parameter]
+    public string Symbol { get; set; } = string.Empty;
+    
+    [Parameter]
+    public List<SpreadDataPoint> DataPoints { get; set; } = new();
+    
+    [Parameter]
+    public decimal ThresholdPercent { get; set; } = 0.3m;
+    
+    [Parameter]
+    public int Width { get; set; } = 300;
+    
+    [Parameter]
+    public int Height { get; set; } = 40;
+    
+    [Parameter]
+    public bool ShowValue { get; set; } = true;
+    
+    [Parameter]
+    public bool ShowLabel { get; set; } = true;
+    
+    private decimal MinSpread => DataPoints.Any() ? Math.Min(DataPoints.Min(d => d.SpreadPercent), -2m) : -2m;
+    private decimal MaxSpread => DataPoints.Any() ? Math.Max(DataPoints.Max(d => d.SpreadPercent), 2m) : 2m;
+    
+    private double GetXPosition(int index)
+    {
+        if (DataPoints.Count <= 1) return 0;
+        return (double)index / (DataPoints.Count - 1) * Width;
+    }
+    
+    private double GetYPosition(decimal spreadPercent)
+    {
+        var range = MaxSpread - MinSpread;
+        if (range == 0) return Height / 2.0;
+        
+        // Invert Y axis (SVG top = 0)
+        var normalized = (double)((MaxSpread - spreadPercent) / range);
+        return normalized * Height;
+    }
+    
+    private string ContainerClass
+    {
+        get
+        {
+            var cls = "sparkline-container";
+            if (!ShowLabel) cls += " no-label";
+            if (!ShowValue) cls += " no-value";
+            return cls;
+        }
+    }
+    
+    private string GetPolylinePoints()
+    {
+        var points = DataPoints
+            .Select((dp, i) => $"{GetXPosition(i):F1},{GetYPosition(dp.SpreadPercent):F1}")
+            .ToList();
+        return string.Join(" ", points);
+    }
+    
+    private string GetStrokeColor()
+    {
+        if (!DataPoints.Any()) return "#52525B";
+        
+        var lastSpread = DataPoints.Last().SpreadPercent;
+        if (lastSpread >= ThresholdPercent) return "#10B981";
+        if (lastSpread >= 0) return "#F59E0B";
+        return "#EF4444";
+    }
+    
+    private string GetDotColor(decimal spread)
+    {
+        if (spread >= ThresholdPercent) return "#10B981";
+        if (spread >= 0) return "#F59E0B";
+        return "#EF4444";
+    }
+    
+    private string GetValueClass()
+    {
+        if (!DataPoints.Any()) return "neutral";
+        
+        var lastSpread = DataPoints.Last().SpreadPercent;
+        if (lastSpread >= ThresholdPercent) return "positive";
+        if (lastSpread >= 0) return "neutral";
+        return "negative";
+    }
+    
+    public class SpreadDataPoint
+    {
+        public DateTimeOffset Timestamp { get; set; }
+        public decimal SpreadPercent { get; set; }
+    }
+}
+

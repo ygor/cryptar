@@ -1,0 +1,35 @@
+.depth-lens-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 24px;
+    background: #18181b;
+    border: 1px solid #27272a;
+    border-radius: 4px;
+    padding: 0;
+}
+
+.depth-lens-svg {
+    width: 60px;
+    height: 24px;
+}
+
+.depth-lens-empty {
+    font-size: 10px;
+    color: #52525b;
+    font-style: normal;
+}
+
+.depth-label {
+    font-size: 7px;
+    font-weight: 600;
+    font-family: 'SF Mono', 'Monaco', 'Inconsolata', monospace;
+}
+
+.depth-spread-label {
+    font-size: 6px;
+    font-weight: 500;
+    font-family: 'SF Mono', 'Monaco', 'Inconsolata', monospace;
+}
+

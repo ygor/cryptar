@@ -352,7 +352,7 @@ public class ViewStateServiceTests
         service.CurrentState.PageNumber.Should().Be(1);
         service.CurrentState.PageSize.Should().Be(20);
         service.CurrentState.SelectedTradingPair.Should().BeNull();
-        service.CurrentState.Filters.MinProfitThreshold.Should().Be(0m);
+        service.CurrentState.Filters.MinProfitThreshold.Should().Be(-2m); // Updated default
     }
 
     [Fact]

@@ -8,56 +8,42 @@
 <PageTitle>Cryptar - Real-Time Arbitrage Monitor</PageTitle>
 
 <!-- Feature 002 (Phase 14 - T119): Institutional Top Navigation Bar -->
-<TopNavBar IsBackendConnected="@(connectionStatuses.Values.Any(s => s.IsConnected))" />
+<TopNavBar 
+    IsBackendConnected="@(connectionStatuses.Values.Any(s => s.IsConnected))"
+    ConnectionStatuses="@connectionStatuses" />
 
-<!-- Feature 002 (Phase 14 - T120): Institutional 3-Column Layout -->
+<!-- Single Column Layout: Main Dashboard -->
 <div class="institutional-dashboard">
-    <div class="dashboard-container">
+    <div class="dashboard-container dashboard-single-column">
         
-        <!-- Left Sidebar: Exchange Health (280px fixed width) -->
-        <aside class="dashboard-left">
-            <ExchangeHealthDashboard />
-        </aside>
-
-        <!-- Central Panel: Recent Price Comparisons (flex-grow) -->
-        <main class="dashboard-center">
-            <!-- Best Opportunity Card -->
-            @if (currentOpportunity != null)
-            {
-                <div class="mb-6">
-                    <BestOpportunityCard Opportunity="@currentOpportunity" />
-                </div>
-            }
-
-            <!-- Top 10 Best Opportunities (24h) -->
-            <div class="comparisons-panel mb-6">
-                <TopOpportunitiesTable Opportunities="@opportunityHistory" />
-            </div>
-
-            <!-- Recent Price Comparisons -->
-            <div class="comparisons-panel">
-                <div class="panel-header-minimal">
-                    <h2 class="panel-title-minimal">RECENT PRICE COMPARISONS</h2>
-                    <span class="panel-subtitle">
-                        Last 25 comparisons • Real-time
-                    </span>
-                </div>
-                <OpportunityHistory Opportunities="@opportunityHistory" />
-            </div>
+        <!-- Central Panel: Pro Dashboard (full width) -->
+        <main class="dashboard-center dashboard-center-full">
+            <ProDashboard 
+                LatestPrices="@latestPrices" />
         </main>
-        
-        <!-- Right Sidebar: Filters (280px fixed width) -->
-        <aside class="dashboard-right">
-            <OpportunityFilterPanel />
-        </aside>
         
     </div> <!-- End dashboard-container -->
 </div> <!-- End institutional-dashboard -->
+
+<style>
+/* Single column layout for full-width dashboard */
+.dashboard-single-column {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.dashboard-center-full {
+    max-width: none !important;
+    width: 100%;
+}
+</style>
 
 @code {
     private ArbitrageOpportunityDto? currentOpportunity;
     private List<ArbitrageOpportunityDto> opportunityHistory = new();
     private Dictionary<string, ExchangeConnectionStatusDto> connectionStatuses = new();
+    private Dictionary<string, PriceUpdateDto> latestPrices = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -67,6 +53,7 @@
         HubConnection.OnOpportunityBatchReceived += HandleOpportunityBatch;
         HubConnection.OnConnectionStatusReceived += HandleConnectionStatus;
         HubConnection.OnOpportunityHistoryReceived += HandleOpportunityHistory;
+        HubConnection.OnPriceUpdateReceived += HandlePriceUpdate;
 
         // Feature 002 (Phase 4): Subscribe to view state changes
         ViewStateService.OnStateChanged += OnViewStateChanged;
@@ -141,6 +128,15 @@
         InvokeAsync(StateHasChanged);
     }
 
+    private void HandlePriceUpdate(PriceUpdateDto priceUpdate)
+    {
+        if (priceUpdate == null) return;
+        
+        var key = $"{priceUpdate.Exchange}:{priceUpdate.TradingPair}";
+        latestPrices[key] = priceUpdate;
+        InvokeAsync(StateHasChanged);
+    }
+
     private bool GetConnectionStatus(string exchange)
     {
         return connectionStatuses.TryGetValue(exchange, out var status) && status.IsConnected;
@@ -158,6 +154,7 @@
         HubConnection.OnOpportunityBatchReceived -= HandleOpportunityBatch;
         HubConnection.OnConnectionStatusReceived -= HandleConnectionStatus;
         HubConnection.OnOpportunityHistoryReceived -= HandleOpportunityHistory;
+        HubConnection.OnPriceUpdateReceived -= HandlePriceUpdate;
         ViewStateService.OnStateChanged -= OnViewStateChanged;
     }
 }

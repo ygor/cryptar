@@ -10,8 +10,13 @@ namespace Cryptar.Backend.Tests.Helpers;
 /// </summary>
 public static class ContractExamples
 {
-    private static readonly string ContractsRootPath = 
-        Path.Combine(GetRepositoryRoot(), "contracts");
+    private static readonly Lazy<string> ContractsRootPathLazy = new Lazy<string>(() => 
+    {
+        var repoRoot = GetRepositoryRoot();
+        return Path.Combine(repoRoot, "contracts");
+    });
+    
+    private static string ContractsRootPath => ContractsRootPathLazy.Value;
 
     /// <summary>
     /// Loads a Kraken contract example JSON file from the default v2 websocket ticker location.
@@ -179,11 +184,21 @@ public static class ContractExamples
         var assemblyLocation = AppContext.BaseDirectory;
         var current = new DirectoryInfo(assemblyLocation);
 
+        // Traverse up directories looking for repo root indicators
+        var searchPath = new List<string>();
         while (current != null)
         {
-            // Look for .git directory or contracts/ directory as indicator of repo root
-            if (Directory.Exists(Path.Combine(current.FullName, ".git")) ||
-                Directory.Exists(Path.Combine(current.FullName, "contracts")))
+            searchPath.Add(current.FullName);
+            
+            // Look for BOTH .git AND contracts/ directory - must have both to be repo root
+            var gitPath = Path.Combine(current.FullName, ".git");
+            var contractsPath = Path.Combine(current.FullName, "contracts");
+            
+            var hasGit = Directory.Exists(gitPath);
+            var hasContracts = Directory.Exists(contractsPath);
+            
+            // Repo root must have BOTH .git and contracts
+            if (hasGit && hasContracts)
             {
                 return current.FullName;
             }
@@ -193,7 +208,9 @@ public static class ContractExamples
 
         throw new InvalidOperationException(
             "Could not find repository root. " +
-            $"Started from: {assemblyLocation}");
+            $"Started from: {assemblyLocation}. " +
+            $"Searched paths: {string.Join(", ", searchPath)}. " +
+            "Expected to find a directory containing both .git/ and contracts/ directories.");
     }
 }
 

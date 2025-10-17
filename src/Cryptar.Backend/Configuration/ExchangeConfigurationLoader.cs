@@ -98,6 +98,13 @@ public class ExchangeConfigurationLoader
             throw new InvalidOperationException(
                 $"Exchange '{config.Name}': must have at least one trading pair configured");
         }
+
+        // Validate orderbook depth (Feature 003 - T032)
+        if (config.OrderbookEnabled && (config.OrderbookDepth < 1 || config.OrderbookDepth > 10))
+        {
+            throw new InvalidOperationException(
+                $"Exchange '{config.Name}': OrderbookDepth must be between 1 and 10 (configured: {config.OrderbookDepth})");
+        }
     }
 }
 

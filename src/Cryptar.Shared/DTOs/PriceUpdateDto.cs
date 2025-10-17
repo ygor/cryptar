@@ -6,6 +6,8 @@ public class PriceUpdateDto
     public string TradingPair { get; set; } = string.Empty;
     public decimal BidPrice { get; set; }
     public decimal AskPrice { get; set; }
+    public decimal? BidVolume { get; set; }
+    public decimal? AskVolume { get; set; }
     public DateTimeOffset Timestamp { get; set; }
 
     public bool IsStale(DateTimeOffset now)

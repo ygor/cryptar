@@ -17,6 +17,7 @@ public class ExchangeConnectionService : BackgroundService
     private readonly CoinbaseWebSocketClient _coinbaseClient;
     private readonly BitvvoWebSocketClient _bitvavoClient;
     private readonly PriceAggregationService _priceAggregation;
+    private readonly OrderbookAggregationService _orderbookAggregation; // Feature 003 (T015)
     private readonly IHubContext<ArbitrageHub> _hubContext;
     private readonly ExchangeConfigurationLoader _configLoader;
     private readonly ExchangeHealthService _exchangeHealthService;
@@ -28,6 +29,7 @@ public class ExchangeConnectionService : BackgroundService
         CoinbaseWebSocketClient coinbaseClient,
         BitvvoWebSocketClient bitvavoClient,
         PriceAggregationService priceAggregation,
+        OrderbookAggregationService orderbookAggregation, // Feature 003 (T015)
         IHubContext<ArbitrageHub> hubContext,
         ExchangeConfigurationLoader configLoader,
         ExchangeHealthService exchangeHealthService,
@@ -37,6 +39,7 @@ public class ExchangeConnectionService : BackgroundService
         _coinbaseClient = coinbaseClient ?? throw new ArgumentNullException(nameof(coinbaseClient));
         _bitvavoClient = bitvavoClient ?? throw new ArgumentNullException(nameof(bitvavoClient));
         _priceAggregation = priceAggregation ?? throw new ArgumentNullException(nameof(priceAggregation));
+        _orderbookAggregation = orderbookAggregation ?? throw new ArgumentNullException(nameof(orderbookAggregation)); // Feature 003 (T015)
         _hubContext = hubContext ?? throw new ArgumentNullException(nameof(hubContext));
         _configLoader = configLoader ?? throw new ArgumentNullException(nameof(configLoader));
         _exchangeHealthService = exchangeHealthService ?? throw new ArgumentNullException(nameof(exchangeHealthService));
@@ -90,6 +93,15 @@ public class ExchangeConnectionService : BackgroundService
                     await _priceAggregation.UpdatePriceAsync(priceUpdate);
                 };
 
+                // Feature 003 (T015): Wire up orderbook update events
+                client.OnOrderbookUpdate += (orderbookSnapshot) =>
+                {
+                    _logger.LogDebug("📊 {Exchange} orderbook update: {Pair} (bid: {Bid}, ask: {Ask})",
+                        exchangeName, orderbookSnapshot.TradingPair, 
+                        orderbookSnapshot.TopBid.Price, orderbookSnapshot.TopAsk.Price);
+                    _orderbookAggregation.UpdateOrderbook(orderbookSnapshot);
+                };
+
                 // Wire up connection status events
                 client.OnConnectionStatusChanged += async (status) =>
                 {
@@ -122,6 +134,9 @@ public class ExchangeConnectionService : BackgroundService
             await Task.WhenAll(connectTasks);
 
             _logger.LogInformation("🎊 Exchange Connection Service started successfully - all enabled exchanges connected!");
+
+            // Feature 003 (T015): Start periodic cleanup of stale orderbooks
+            _ = Task.Run(async () => await RunOrderbookCleanupAsync(stoppingToken), stoppingToken);
 
             // Keep service alive
             await Task.Delay(Timeout.Infinite, stoppingToken);
@@ -166,9 +181,27 @@ public class ExchangeConnectionService : BackgroundService
             {
                 try
                 {
-                    _logger.LogInformation("📡 Subscribing {Exchange} to {Pair}...", exchangeName, pair);
+                    // Subscribe to price updates (ticker)
+                    _logger.LogInformation("📡 Subscribing {Exchange} to {Pair} prices...", exchangeName, pair);
                     await client.SubscribeAsync(pair, cancellationToken);
-                    _logger.LogInformation("✅ {Exchange} subscribed to {Pair}", exchangeName, pair);
+                    _logger.LogInformation("✅ {Exchange} subscribed to {Pair} prices", exchangeName, pair);
+                    
+                    // Subscribe to orderbook updates (Feature 003)
+                    _logger.LogInformation("📖 Subscribing {Exchange} to {Pair} orderbook...", exchangeName, pair);
+                    // Type-specific subscription based on client type
+                    if (client is KrakenWebSocketClient krakenClient)
+                    {
+                        await krakenClient.SubscribeToOrderbook(pair, 5, cancellationToken);
+                    }
+                    else if (client is CoinbaseWebSocketClient coinbaseClient)
+                    {
+                        await coinbaseClient.SubscribeToOrderbook(pair, cancellationToken);
+                    }
+                    else if (client is BitvvoWebSocketClient bitvavoClient)
+                    {
+                        await bitvavoClient.SubscribeToOrderbook(pair, cancellationToken);
+                    }
+                    _logger.LogInformation("✅ {Exchange} subscribed to {Pair} orderbook", exchangeName, pair);
                 }
                 catch (Exception ex)
                 {
@@ -177,7 +210,7 @@ public class ExchangeConnectionService : BackgroundService
                 }
             }
             
-            _logger.LogInformation("🎉 {Exchange} fully connected and subscribed to {Count} pairs",
+            _logger.LogInformation("🎉 {Exchange} fully connected and subscribed to {Count} pairs (prices + orderbooks)",
                 exchangeName, tradingPairs.Count);
         }
         catch (Exception ex)
@@ -185,6 +218,35 @@ public class ExchangeConnectionService : BackgroundService
             _logger.LogError(ex, "❌ Failed to connect {Exchange}", exchangeName);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Feature 003 (T015): Periodic background task to clean up stale orderbooks.
+    /// Runs every 5 seconds.
+    /// </summary>
+    private async Task RunOrderbookCleanupAsync(CancellationToken stoppingToken)
+    {
+        _logger.LogInformation("🧹 Starting orderbook cleanup background task...");
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+                await _orderbookAggregation.CleanupStaleOrderbooksAsync(stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                _logger.LogInformation("Orderbook cleanup task cancelled");
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error during orderbook cleanup");
+            }
+        }
+
+        _logger.LogInformation("🧹 Orderbook cleanup task stopped");
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

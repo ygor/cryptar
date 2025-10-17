@@ -22,6 +22,17 @@ public class ExchangeConfiguration
     public bool Enabled { get; init; } = true;
 
     /// <summary>
+    /// Whether orderbook depth streaming is enabled for this exchange (Feature 003 - T032)
+    /// </summary>
+    public bool OrderbookEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Number of orderbook levels to fetch (1-10) (Feature 003 - T032)
+    /// Default: 5
+    /// </summary>
+    public int OrderbookDepth { get; init; } = 5;
+
+    /// <summary>
     /// Maker fee percentage (order adds liquidity)
     /// Range: [0, 100]
     /// </summary>

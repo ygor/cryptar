@@ -1,5 +1,6 @@
 @* Feature 002 (Phase 14 - T119): Top Navigation Bar
-   Sticky header with logo, system status, and user controls *@
+   Sticky header with logo, exchange health, and system status *@
+@using Cryptar.Shared.DTOs
 
 <nav class="top-nav-bar">
     <div class="nav-content">
@@ -13,9 +14,23 @@
             </div>
         </div>
 
-        <!-- Center: Empty (for future features) -->
+        <!-- Center: Exchange Health -->
         <div class="nav-center">
-            <!-- Intentionally empty - reserved for future features -->
+            @if (ConnectionStatuses != null && ConnectionStatuses.Any())
+            {
+                <div class="exchange-health-bar">
+                    <span class="health-label">EXCHANGES</span>
+                    <div class="exchange-indicators">
+                        @foreach (var status in ConnectionStatuses.Values.OrderBy(s => s.Exchange))
+                        {
+                            <div class="exchange-indicator" title="@GetTooltip(status)">
+                                <div class="status-dot @(status.IsConnected ? "connected" : "disconnected")"></div>
+                                <span class="exchange-label">@status.Exchange.ToUpper()</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
         </div>
 
         <!-- Right: System Status -->
@@ -32,5 +47,19 @@
 
 @code {
     [Parameter] public bool IsBackendConnected { get; set; } = true;
+    [Parameter] public Dictionary<string, ExchangeConnectionStatusDto>? ConnectionStatuses { get; set; }
+
+    private string GetTooltip(ExchangeConnectionStatusDto status)
+    {
+        if (status.IsConnected)
+        {
+            return $"{status.Exchange}: Connected (Last update: {status.LastUpdate:HH:mm:ss})";
+        }
+        else
+        {
+            var error = !string.IsNullOrEmpty(status.ErrorMessage) ? $" - {status.ErrorMessage}" : "";
+            return $"{status.Exchange}: Disconnected{error}";
+        }
+    }
 }
 

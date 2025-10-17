@@ -2,10 +2,13 @@ namespace Cryptar.Benchmarks;
 
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Order;
+using Cryptar.Backend.Hubs;
 using Cryptar.Backend.Models;
 using Cryptar.Backend.Services;
 using Cryptar.Shared.DTOs;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 [MemoryDiagnoser]
 [Orderer(SummaryOrderPolicy.FastestToSlowest)]
@@ -21,8 +24,18 @@ public class PriceProcessingBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _aggregationService = new PriceAggregationService(NullLogger<PriceAggregationService>.Instance);
-        _detectionService = new OpportunityDetectionService(NullLogger<OpportunityDetectionService>.Instance);
+        // Setup mocks for services
+        var mockHubContext = new Mock<IHubContext<ArbitrageHub>>();
+        var mockClients = new Mock<IHubClients>();
+        var mockClientProxy = new Mock<IClientProxy>();
+        mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
+        mockHubContext.Setup(h => h.Clients).Returns(mockClients.Object);
+
+        var orderbookAggregation = new OrderbookAggregationService(NullLogger<OrderbookAggregationService>.Instance);
+        var costCalc = new CostCalculationService(NullLogger<CostCalculationService>.Instance);
+
+        _aggregationService = new PriceAggregationService(NullLogger<PriceAggregationService>.Instance, mockHubContext.Object);
+        _detectionService = new OpportunityDetectionService(NullLogger<OpportunityDetectionService>.Instance, orderbookAggregation, costCalc);
 
         _krakenUpdate = new PriceUpdateDto
         {
@@ -73,9 +86,10 @@ public class PriceProcessingBenchmarks
 
     [Benchmark]
     [BenchmarkCategory("Calculation")]
-    public async Task<ArbitrageOpportunityDto?> DetectOpportunity()
+    public async Task<int> DetectOpportunity()
     {
-        return await _detectionService.DetectOpportunityAsync(_feed);
+        var results = await _detectionService.DetectOpportunityAsync(_feed);
+        return results.Count;
     }
 
     [Benchmark]
@@ -101,12 +115,13 @@ public class PriceProcessingBenchmarks
 
     [Benchmark]
     [BenchmarkCategory("FullPipeline")]
-    public async Task<ArbitrageOpportunityDto?> EndToEnd_PriceToOpportunity()
+    public async Task<int> EndToEnd_PriceToOpportunity()
     {
         await _aggregationService.UpdatePriceAsync(_krakenUpdate);
         await _aggregationService.UpdatePriceAsync(_coinbaseUpdate);
         var feed = _aggregationService.GetPriceFeed("BTC/EUR");
-        return await _detectionService.DetectOpportunityAsync(feed!);
+        var results = await _detectionService.DetectOpportunityAsync(feed!);
+        return results.Count;
     }
 }
 

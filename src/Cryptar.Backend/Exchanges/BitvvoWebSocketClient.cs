@@ -5,6 +5,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Cryptar.Shared.DTOs;
+using Cryptar.Shared.Models;
 using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Retry;
@@ -19,6 +20,8 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
     {
         public decimal? Bid { get; set; }
         public decimal? Ask { get; set; }
+        public decimal? BidVolume { get; set; }
+        public decimal? AskVolume { get; set; }
         public long? Timestamp { get; set; } // Set from message or current time
     }
 
@@ -38,6 +41,7 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
     public event Action<PriceUpdateDto>? OnPriceUpdate;
     public event Action<ExchangeConnectionStatusDto>? OnConnectionStatusChanged;
     public event Action? OnReconnecting;
+    public event Action<OrderbookSnapshot>? OnOrderbookUpdate;
 
     public BitvvoWebSocketClient(ILogger<BitvvoWebSocketClient> logger, string? webSocketUrl = null)
     {
@@ -139,6 +143,51 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
         return _subscriptions.ContainsKey(tradingPair);
     }
 
+    /// <summary>
+    /// T011: Subscribe to Bitvavo orderbook (book) event.
+    /// </summary>
+    public async Task SubscribeToOrderbook(string tradingPair, CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("🟠 Bitvavo: SubscribeToOrderbook called for {TradingPair}", tradingPair);
+        
+        if (!_isConnected || _webSocket == null)
+        {
+            _logger.LogError("🟠 Bitvavo: Cannot subscribe to orderbook - not connected");
+            throw new InvalidOperationException("Cannot subscribe when not connected");
+        }
+
+        // Bitvavo uses hyphen notation: BTC-EUR
+        var bitvavoSymbol = tradingPair.Replace("/", "-");
+
+        // Bitvavo orderbook subscription
+        var subscribeMessage = new
+        {
+            action = "subscribe",
+            channels = new[]
+            {
+                new { name = "book", markets = new[] { bitvavoSymbol } }
+            }
+        };
+
+        var json = JsonSerializer.Serialize(subscribeMessage);
+        _logger.LogInformation("🟠 Bitvavo: Sending orderbook subscription: {Message}", json);
+        
+        try
+        {
+            var bytes = Encoding.UTF8.GetBytes(json);
+            await _webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cancellationToken);
+            _logger.LogInformation("🟠 Bitvavo: Orderbook subscription sent successfully");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "🟠 Bitvavo: Failed to send orderbook subscription");
+            throw;
+        }
+
+        _subscriptions[$"{tradingPair}_orderbook"] = true;
+        _logger.LogInformation("🟠 Bitvavo: Successfully subscribed to orderbook for {TradingPair}", tradingPair);
+    }
+
     public PriceUpdateDto? ParseMessage(string message)
     {
         try
@@ -157,6 +206,98 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
         catch
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// T011: Parse Bitvavo orderbook (book) event messages.
+    /// </summary>
+    public OrderbookSnapshot? ParseOrderbookMessage(string message)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(message);
+            var root = doc.RootElement;
+
+            // Bitvavo orderbook format: {"event":"book","market":"BTC-EUR","nonce":...,"bids":[[price,size],...],"asks":[[price,size],...]}
+            if (!root.TryGetProperty("event", out var eventElement) || eventElement.GetString() != "book")
+                return null;
+
+            if (!root.TryGetProperty("market", out var marketElement))
+                return null;
+
+            var tradingPair = marketElement.GetString()?.Replace("-", "/");
+            if (string.IsNullOrEmpty(tradingPair))
+                return null;
+
+            if (!root.TryGetProperty("bids", out var bidsElement) || !root.TryGetProperty("asks", out var asksElement))
+                return null;
+
+            var bids = ParseBitvavoOrderbookLevels(bidsElement).ToList();
+            var asks = ParseBitvavoOrderbookLevels(asksElement).ToList();
+
+            if (bids.Count == 0 || asks.Count == 0)
+            {
+                _logger.LogWarning("Bitvavo orderbook rejected: empty bids or asks");
+                return null;
+            }
+
+            var topBid = bids[0];
+            var topAsk = asks[0];
+
+            // Contract validation
+            if (topBid.Price <= 0 || topAsk.Price <= 0)
+            {
+                _logger.LogWarning("Bitvavo orderbook rejected: prices must be positive");
+                return null;
+            }
+
+            if (topAsk.Price < topBid.Price)
+            {
+                _logger.LogWarning("Bitvavo orderbook rejected: ask ({Ask}) must be >= bid ({Bid})", 
+                    topAsk.Price, topBid.Price);
+                return null;
+            }
+
+            // Bitvavo uses nonce as timestamp indicator, but doesn't provide actual timestamp
+            // Use current time as fallback
+            var timestamp = DateTimeOffset.UtcNow;
+
+            // For Bitvavo: include ALL levels in BidLevels/AskLevels (updates contain all changes)
+            // TopBid/TopAsk are set to the first level for compatibility
+            return new OrderbookSnapshot
+            {
+                Exchange = Exchange,
+                TradingPair = tradingPair,
+                Timestamp = timestamp,
+                TopBid = topBid,
+                TopAsk = topAsk,
+                BidLevels = bids.ToList(), // Include all levels (not skipping first)
+                AskLevels = asks.ToList()  // Include all levels (not skipping first)
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Failed to parse Bitvavo orderbook message: {Error}", ex.Message);
+            return null;
+        }
+    }
+
+    private IEnumerable<OrderbookLevel> ParseBitvavoOrderbookLevels(JsonElement levelsArray)
+    {
+        foreach (var level in levelsArray.EnumerateArray())
+        {
+            if (level.GetArrayLength() != 2)
+                continue;
+
+            var price = decimal.Parse(level[0].GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+            var size = decimal.Parse(level[1].GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+
+            yield return new OrderbookLevel
+            {
+                Price = price,
+                Volume = size
+            };
         }
     }
 
@@ -265,6 +406,18 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
                 return;
             }
 
+            if (eventType == "book")
+            {
+                // T011: Parse orderbook message
+                _logger.LogTrace("🟠 Bitvavo orderbook message: {Message}", message);
+                var orderbookSnapshot = ParseOrderbookMessage(message);
+                if (orderbookSnapshot != null)
+                {
+                    OnOrderbookUpdate?.Invoke(orderbookSnapshot);
+                }
+                return;
+            }
+
             if (eventType != "ticker")
             {
                 _logger.LogDebug("🟠 Bitvavo: Ignoring event type '{EventType}'", eventType);
@@ -340,6 +493,16 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
                 }
             }
 
+            if (root.TryGetProperty("bestBidSize", out var bidSizeElement))
+            {
+                decimal bidVolume = ParseDecimal(bidSizeElement);
+                if (bidVolume > 0)
+                {
+                    state.BidVolume = bidVolume;
+                    _logger.LogTrace("🟠 Bitvavo: Updated bid volume for {Pair}: {Volume}", normalizedPair, bidVolume);
+                }
+            }
+
             if (root.TryGetProperty("bestAsk", out var askElement))
             {
                 decimal ask = ParseDecimal(askElement);
@@ -348,6 +511,16 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
                     state.Ask = ask;
                     stateUpdated = true;
                     _logger.LogTrace("🟠 Bitvavo: Updated ask for {Pair}: {Ask}", normalizedPair, ask);
+                }
+            }
+
+            if (root.TryGetProperty("bestAskSize", out var askSizeElement))
+            {
+                decimal askVolume = ParseDecimal(askSizeElement);
+                if (askVolume > 0)
+                {
+                    state.AskVolume = askVolume;
+                    _logger.LogTrace("🟠 Bitvavo: Updated ask volume for {Pair}: {Volume}", normalizedPair, askVolume);
                 }
             }
 
@@ -394,11 +567,13 @@ public class BitvvoWebSocketClient : IExchangeWebSocketClient, IDisposable
                 TradingPair = normalizedPair,
                 BidPrice = state.Bid!.Value,
                 AskPrice = state.Ask!.Value,
+                BidVolume = state.BidVolume,
+                AskVolume = state.AskVolume,
                 Timestamp = timestamp
             };
 
-            _logger.LogDebug("💰 Bitvavo: Complete price for {Pair}: Bid={Bid}, Ask={Ask}",
-                normalizedPair, state.Bid, state.Ask);
+            _logger.LogDebug("💰 Bitvavo: Complete price for {Pair}: Bid={Bid} (Vol: {BidVol}), Ask={Ask} (Vol: {AskVol})",
+                normalizedPair, state.Bid, state.BidVolume, state.Ask, state.AskVolume);
 
             return true;
         }

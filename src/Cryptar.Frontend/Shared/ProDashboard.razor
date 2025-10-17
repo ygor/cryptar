@@ -1,0 +1,673 @@
+@using Cryptar.Shared.DTOs
+@inject Cryptar.Frontend.Services.SpreadHistoryService SpreadHistory
+
+@* ProDashboard: Blazor port of the provided React design *@
+
+<div class="pro-desk">
+    <!-- Controls -->
+    <div class="controls">
+        <div class="control-item">
+            <span class="label">Min NAI%</span>
+            <input type="range" min="0" max="0.02" step="0.0005"
+                   value="@MinSpread"
+                   @oninput="HandleMinSpreadChange"
+                   class="range" />
+            <span style="font-size:12px;padding:2px 10px;border-radius:9999px;background:linear-gradient(135deg, rgba(34,211,166,0.55) 0%, rgba(60,234,214,0.55) 100%); border:1px solid rgba(60,234,214,0.70); color:#EAF2F8;">@FormatPct(MinSpread)</span>
+        </div>
+        <div class="control-item">
+            <span class="label">Notional</span>
+            <input type="range" min="10" max="100000" step="100"
+                   value="@Notional"
+                   @oninput="HandleNotionalChange"
+                   class="range" />
+            <span style="font-size:12px;padding:2px 10px;border-radius:9999px;background:linear-gradient(135deg, rgba(32,227,240,0.55) 0%, rgba(156,140,255,0.50) 100%); border:1px solid rgba(32,227,240,0.70); color:#EAF2F8;">$@Notional.ToString("N0")</span>
+        </div>
+        <input class="search" placeholder="Filter by symbol or exchange…" @bind="FilterText" @bind:event="oninput" />
+        @if (!string.IsNullOrEmpty(PairFilterBuy) && !string.IsNullOrEmpty(PairFilterSell))
+        {
+            <div class="focus-pill">Focused: @PairFilterBuy.ToUpper()→@PairFilterSell.ToUpper() <button class="focus-clear" @onclick="(() => { PairFilterBuy = null; PairFilterSell = null; })">clear</button></div>
+        }
+    </div>
+
+    <!-- KPI Row -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-icon" style="border-color:#20E3F0;color:#20E3F0">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#20E3F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 13 10 13 2" />
+                </svg>
+            </div>
+            <div>
+                <div class="kpi-label">Arb Potential Index</div>
+                <div class="kpi-value" style="color:#20E3F0">@FormatPct(BestRouteNai, 1)</div>
+                <div class="kpi-sub">Best net-spread across routes</div>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon" style="border-color:#22D3A6;color:#22D3A6">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22D3A6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                    <polyline points="2 12 12 17 22 12" />
+                    <polyline points="2 17 12 22 22 17" />
+                </svg>
+            </div>
+            <div>
+                <div class="kpi-label">Live Routes ≥ thr</div>
+                <div class="kpi-value" style="color:#22D3A6">@LiveRoutes</div>
+                <div class="kpi-sub">Now tradable</div>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon" style="border-color:#9B8CFF;color:#9B8CFF">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9B8CFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="10" width="4" height="10" />
+                    <rect x="10" y="6" width="4" height="14" />
+                    <rect x="17" y="2" width="4" height="18" />
+                </svg>
+            </div>
+            <div>
+                <div class="kpi-label">Route Median (now)</div>
+                <div class="kpi-value" style="color:#9B8CFF">@FormatPct(RouteMedian)</div>
+                <div class="kpi-sub">Median of per-route best</div>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon" style="border-color:#49A9FF;color:#49A9FF">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#49A9FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="22 12 18 12 15 19 9 5 6 12 2 12" />
+                </svg>
+            </div>
+            <div>
+                <div class="kpi-label">Tape (20s)</div>
+                <div class="kpi-value" style="color:#49A9FF">@Events.Count</div>
+                <div class="kpi-sub">Fresh threshold crosses</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top: Market Map + Tradebook -->
+    <div class="two-col">
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Market Map</h2>
+                <div class="hint">Hover for detail · Click to focus (filters Tradebook)</div>
+            </div>
+            @RenderMatrix()
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Tradebook</h2>
+                <div class="hint">Ranked by readiness (NAI, capacity, hit%, dwell, latency)</div>
+            </div>
+            @RenderTradebook()
+        </section>
+    </div>
+
+    <!-- Bottom: Threshold Crossings + Trader Tape -->
+    <div class="two-col">
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Threshold Crossings</h2>
+                <div class="hint">Latest per route (edge-triggered)</div>
+            </div>
+            @RenderCrossings()
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <div class="head-title">
+                    <span class="head-icon" style="border-color:#49A9FF;color:#49A9FF">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#49A9FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="22 12 18 12 15 19 9 5 6 12 2 12" />
+                        </svg>
+                    </span>
+                    <h2>Trader Tape</h2>
+                </div>
+                <div class="hint">Recent threshold crosses (20s TTL)</div>
+            </div>
+            @RenderTape()
+        </section>
+    </div>
+</div>
+
+<style>
+.pro-desk { min-height: 100%; padding: 24px; display: grid; gap: 24px; background: #0A0F14; color: #EAF2F8; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.control-item { display: flex; align-items: center; gap: 8px; }
+.label { font-size: 12px; color: #94A3B8; }
+.range { width: 200px; }
+.pill { font-size: 12px; padding: 2px 8px; border-radius: 9999px; }
+.pill.green { background: rgba(34,211,166,.15); color: #22D3A6; }
+.pill.blue { background: rgba(32,227,240,.15); color: #20E3F0; }
+.search { width: 220px; background: #0B1220; border: 1px solid #1E293B; border-radius: 12px; padding: 6px 8px; color: #E5E7EB; font-size: 12px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.kpi-card { border: 1px solid #1F2A3A; background: #121A27; border-radius: 16px; padding: 16px; display:flex; align-items:center; gap:12px; }
+.kpi-icon { width:28px; height:28px; border-radius: 10px; background: #0F1621; border:1px solid #1F2A3A; display:flex; align-items:center; justify-content:center; line-height:0; }
+.kpi-label { font-size: 12px; color: #94A3B8; }
+.kpi-value { font-size: 20px; font-weight: 600; color: #EAF2F8; }
+.kpi-sub { font-size: 11px; color: #7C8A99; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.panel { border: 1px solid #1F2A3A; background: #121A27; border-radius: 16px; padding: 16px; }
+.panel-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.panel-head h2 { font-size: 18px; font-weight: 600; margin: 0; }
+.head-title { display:flex; align-items:center; gap:8px; }
+.head-icon { width:22px; height:22px; border-radius:8px; background:#0F1621; border:1px solid #1F2A3A; display:flex; align-items:center; justify-content:center; line-height:0; }
+.hint { font-size: 12px; color: #A8B3C4; }
+.grid { display: grid; }
+.tile { position: relative; background: #121A27; border: 1px solid #1F2A3A; border-radius: 12px; padding: 12px; min-height: 86px; transition: border-color .15s ease, box-shadow .15s ease; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.small { font-size: 10px; color: #A8B3C4; }
+.dot { width: 6px; height: 6px; border-radius: 2px; background: #334155; }
+.dot.on { background: #22C55E; }
+.table { width: 100%; border-collapse: collapse; }
+.table th { text-align: left; font-size: 12px; color: #94A3B8; border-bottom: 1px solid #1E293B; padding: 6px; }
+.table td { font-size: 13px; padding: 6px; border-bottom: 1px solid rgba(30,41,59,.5); }
+.right { text-align: right; }
+.pill-sm { font-size: 10px; padding: 1px 6px; border-radius: 9999px; border: 1px solid #1E293B; }
+.hover { opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+.tile:hover .hover { opacity: 1; }
+.hover-panel { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(100%); transition: transform .15s ease; }
+.tile:hover .hover-panel { transform: translateY(0); }
+.hover-card { margin: 8px; border-radius: 12px; border: 1px solid #1F2A3A; background: #121A27; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.db { position: relative; height: 8px; width: 100%; border-radius: 6px; background: #1B2533; overflow: hidden; }
+.db-axis { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #253144; transform: translateX(-50%); }
+.db-be { position: absolute; top: 0; bottom: 0; width: 1px; background: #F6C945; }
+.db-fill { position: absolute; top: 0; bottom: 0; border-radius: 6px; }
+.focus-pill { font-size:12px; display:flex; align-items:center; gap:8px; background: rgba(32,227,240,.10); border:1px solid rgba(32,227,240,.3); color:#20E3F0; padding:4px 8px; border-radius:9999px; }
+.focus-clear { color:#A5F3FC; text-decoration: underline; background: transparent; border:none; cursor:pointer; }
+.scorebar { width:96px; height:8px; background:#1f2937; border-radius:9999px; overflow:hidden; display:inline-block; vertical-align:middle; margin-right:6px; }
+.scorefill { height:100%; border-radius:9999px; }
+</style>
+
+@code {
+    [Parameter]
+    public Dictionary<string, PriceUpdateDto> LatestPrices { get; set; } = new();
+
+    private decimal MinSpread { get; set; } = 0.002m;
+    private int Notional { get; set; } = 100;
+    private string FilterText { get; set; } = string.Empty;
+    private string? PairFilterBuy { get; set; }
+    private string? PairFilterSell { get; set; }
+
+    private System.Threading.Timer? _tickTimer;
+
+    // Exchange fees in percentage
+    private readonly Dictionary<string, decimal> ExchangeFees = new()
+    {
+        { "binance", 0.07m },
+        { "kraken", 0.26m },
+        { "coinbase", 0.60m },
+        { "bitvavo", 0.25m }
+    };
+
+    private List<string> Exchanges => LatestPrices.Values
+        .Select(p => p.Exchange.ToLowerInvariant())
+        .Distinct()
+        .OrderBy(e => e)
+        .ToList();
+
+    private List<string> Symbols => LatestPrices.Values
+        .Select(p => p.TradingPair)
+        .Distinct()
+        .OrderBy(s => s)
+        .ToList();
+
+    private readonly Dictionary<string, List<int>> _hits = new(); // 1 or 0 values
+    private readonly List<EventItem> Events = new();
+
+    private record RouteMeta(decimal Nai, decimal Med, string? Best, int Count);
+    private Dictionary<string, RouteMeta> _routeMeta = new();
+    private string? _hoveredRouteKey;
+
+    private int LiveRoutes => _routeMeta.Values.Count(m => m.Nai >= MinSpread);
+    private decimal BestRouteNai => _routeMeta.Values.Select(m => m.Nai).DefaultIfEmpty(0).Max();
+    private decimal RouteMedian => _routeMeta.Values.Any() ? _routeMeta.Values.Average(m => (double)m.Med) is var d ? (decimal)d : 0 : 0;
+
+    private DateTime _lastRender = DateTime.MinValue;
+    protected override void OnInitialized()
+    {
+        _tickTimer = new System.Threading.Timer(_ =>
+        {
+            UpdateRouteMeta();
+            UpdateHitsAndEvents();
+            InvokeAsync(StateHasChanged);
+        }, null, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1));
+    }
+
+    protected override bool ShouldRender()
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastRender).TotalMilliseconds < 250) return false;
+        _lastRender = now;
+        return true;
+    }
+
+    public void Dispose()
+    {
+        _tickTimer?.Dispose();
+    }
+
+    private System.Threading.Timer? _debounceTimer;
+    private void HandleMinSpreadChange(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), out var v))
+        {
+            MinSpread = v;
+            DebounceRerender();
+        }
+    }
+
+    private void HandleNotionalChange(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var v))
+        {
+            Notional = v;
+            DebounceRerender();
+        }
+    }
+
+    private void DebounceRerender()
+    {
+        _debounceTimer?.Dispose();
+        _debounceTimer = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(StateHasChanged);
+        }, null, 150, System.Threading.Timeout.Infinite);
+    }
+
+    private decimal GetFee(string ex)
+    {
+        var key = ex.ToLowerInvariant();
+        return ExchangeFees.TryGetValue(key, out var p) ? p / 100m : 0.006m; // default 0.6%
+    }
+
+    private void UpdateRouteMeta()
+    {
+        var meta = new Dictionary<string, RouteMeta>();
+        var ex = Exchanges;
+        var syms = Symbols;
+        foreach (var a in ex)
+        {
+            foreach (var b in ex)
+            {
+                if (a == b) continue;
+                var key = $"{a}->{b}";
+                var arr = new List<decimal>();
+                string? bestSym = null;
+                decimal bestNai = decimal.MinValue;
+                foreach (var s in syms)
+                {
+                    var qa = LatestPrices.Values.FirstOrDefault(p => p.Exchange.ToLowerInvariant() == a && p.TradingPair == s);
+                    var qb = LatestPrices.Values.FirstOrDefault(p => p.Exchange.ToLowerInvariant() == b && p.TradingPair == s);
+                    if (qa == null || qb == null || qa.AskPrice <= 0) continue;
+                    var spread = (qb.BidPrice - qa.AskPrice) / qa.AskPrice;
+                    var nai = spread - GetFee(a) - GetFee(b);
+                    arr.Add(nai);
+                    if (nai > bestNai) { bestNai = nai; bestSym = s; }
+                }
+                if (!arr.Any()) continue;
+                arr.Sort();
+                var med = arr.Count % 2 == 1 ? arr[arr.Count / 2] : (arr[arr.Count / 2 - 1] + arr[arr.Count / 2]) / 2;
+                var count = arr.Count(v => v >= MinSpread);
+                meta[key] = new RouteMeta(bestNai, med, bestSym, count);
+            }
+        }
+        _routeMeta = meta;
+    }
+
+    private void UpdateHitsAndEvents()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (key, m) in _routeMeta)
+        {
+            if (!_hits.ContainsKey(key)) _hits[key] = new List<int>();
+            var list = _hits[key];
+            list.Add(m.Nai >= MinSpread ? 1 : 0);
+            if (list.Count > 24) list.RemoveAt(0);
+
+            // edge-triggered event (entering >= thr)
+            var was = list.Count > 1 ? list[^2] == 1 : false;
+            var nowAbove = list[^1] == 1;
+            if (nowAbove && !was)
+            {
+                Events.Insert(0, new EventItem
+                {
+                    Id = $"{key}:{now.ToUnixTimeMilliseconds()}",
+                    Key = key,
+                    Timestamp = now,
+                    Symbol = _routeMeta[key].Best ?? "-",
+                    Buy = key.Split("->")[0],
+                    Sell = key.Split("->")[1],
+                    Nai = _routeMeta[key].Nai,
+                    Severity = _routeMeta[key].Nai >= MinSpread * 2 ? "strong" : "moderate",
+                    ExpiresAt = now + TimeSpan.FromSeconds(20)
+                });
+                if (Events.Count > 80) Events.RemoveRange(80, Events.Count - 80);
+            }
+        }
+        // purge expired
+        Events.RemoveAll(e => e.ExpiresAt <= now);
+    }
+
+    private RenderFragment RenderMatrix() => builder =>
+    {
+        var ex = Exchanges;
+        var ord = ex
+            .OrderByDescending(id => _routeMeta.Where(kv => kv.Key.StartsWith(id+"->") || kv.Key.EndsWith("->"+id)).Sum(kv => Math.Max(kv.Value.Nai, 0)))
+            .ToList();
+        var cols = Math.Max(1, ord.Count);
+
+        builder.OpenElement(0, "div"); builder.AddAttribute(1, "class", "overflow-auto");
+        builder.OpenElement(2, "div"); builder.AddAttribute(3, "class", "min-w-[720px]");
+        builder.OpenElement(4, "div"); builder.AddAttribute(5, "class", "grid"); builder.AddAttribute(6, "style", $"grid-template-columns: minmax(140px,160px) repeat({cols}, minmax(0,1fr)); grid-gap: 8px; padding: 8px;");
+
+        // top-left empty
+        builder.OpenElement(7, "div"); builder.CloseElement();
+        // headers
+        foreach (var b in ord)
+        {
+            var colSum = _routeMeta.Where(kv => kv.Key.EndsWith("->"+b)).Sum(kv => Math.Max(kv.Value.Nai, 0));
+            builder.OpenElement(10, "div"); builder.AddAttribute(11, "class", "text-center sticky top-0 z-20 backdrop-blur-sm"); builder.AddAttribute(12, "style", "background:linear-gradient(180deg, rgba(14,21,32,.98) 0%, rgba(10,16,26,.98) 100%);border-bottom:1px solid #223246;padding:6px 8px");
+            builder.AddContent(13, (RenderFragment)(c => {
+                c.OpenElement(0, "div"); c.AddAttribute(1, "class", "font-semibold"); c.AddAttribute(2, "style", "color:#F1F7FA;font-size:10px;margin-bottom:2px"); c.AddContent(3, b.ToUpper()); c.CloseElement();
+                c.OpenElement(4, "div"); c.AddAttribute(5, "class", ""); c.AddAttribute(6, "style", "color:#BCD4DE;font-size:9px"); c.AddContent(7, $"in Σ {FormatPct(colSum)}"); c.CloseElement();
+            }));
+            builder.CloseElement();
+        }
+
+        // rows
+        foreach (var a in ord)
+        {
+            var rowSum = _routeMeta.Where(kv => kv.Key.StartsWith(a+"->")).Sum(kv => Math.Max(kv.Value.Nai, 0));
+            // row header
+            builder.OpenElement(20, "div"); builder.AddAttribute(21, "class", "sticky left-0 z-20 backdrop-blur-sm"); builder.AddAttribute(22, "style", "background:linear-gradient(180deg, rgba(14,21,32,.98) 0%, rgba(10,16,26,.98) 100%);border-right:1px solid #223246;padding:6px 8px");
+            builder.AddContent(23, (RenderFragment)(c => {
+                c.OpenElement(0, "div"); c.AddAttribute(1, "class", "font-semibold"); c.AddAttribute(2, "style", "color:#F1F7FA;font-size:10px;margin-bottom:2px"); c.AddContent(3, a.ToUpper()); c.CloseElement();
+                c.OpenElement(4, "div"); c.AddAttribute(5, "class", ""); c.AddAttribute(6, "style", "color:#BCD4DE;font-size:9px"); c.AddContent(7, $"out Σ {FormatPct(rowSum)}"); c.CloseElement();
+            }));
+            builder.CloseElement();
+
+            foreach (var b in ord)
+            {
+                if (a == b)
+                {
+                    builder.OpenElement(30, "div"); builder.AddAttribute(31, "class", "p-2 flex items-center justify-center"); builder.AddAttribute(32, "style", "color:#64748B"); builder.AddContent(33, "—"); builder.CloseElement();
+                    continue;
+                }
+                var key = $"{a}->{b}";
+                _routeMeta.TryGetValue(key, out var m);
+                var c = GetNaiColor(m?.Nai ?? 0);
+                var hits = _hits.TryGetValue(key, out var arr) ? arr : new List<int>();
+
+                var dim = !string.IsNullOrEmpty(PairFilterBuy) && !string.IsNullOrEmpty(PairFilterSell) && !(PairFilterBuy == a && PairFilterSell == b);
+                var focused = !string.IsNullOrEmpty(PairFilterBuy) && !string.IsNullOrEmpty(PairFilterSell) && PairFilterBuy == a && PairFilterSell == b;
+                var focusStyle = focused ? "border-color:#20E3F0; box-shadow: 0 0 0 2px rgba(32,227,240,.25);" : string.Empty;
+                var keyAttr = $"{a}->{b}";
+                builder.OpenElement(40, "button"); builder.AddAttribute(41, "class", dim ? "tile opacity-50" : "tile"); builder.AddAttribute(42, "title", $"{a.ToUpper()}→{b.ToUpper()} | now {FormatPct(m?.Nai ?? 0)} • med {FormatPct(m?.Med ?? 0)} • {m?.Count ?? 0} syms ≥ thr"); if (!string.IsNullOrEmpty(focusStyle)) builder.AddAttribute(43, "style", focusStyle); builder.AddAttribute(44, "onclick", EventCallback.Factory.Create(this, () => { PairFilterBuy = a; PairFilterSell = b; })); builder.AddAttribute(45, "onmouseover", EventCallback.Factory.Create(this, () => { _hoveredRouteKey = keyAttr; })); builder.AddAttribute(46, "onmouseout", EventCallback.Factory.Create(this, () => { _hoveredRouteKey = null; }));
+                builder.AddContent(44, (RenderFragment)(cfrag => {
+                    cfrag.OpenElement(0, "div"); cfrag.AddAttribute(1, "class", "row"); cfrag.AddAttribute(2, "style", "margin-bottom:6px");
+                    // route label with colored dot and short codes
+                    cfrag.OpenElement(2, "span");
+                    cfrag.AddAttribute(3, "class", "small");
+                    cfrag.AddAttribute(4, "style", "display:inline-flex;align-items:center;gap:4px;text-transform:uppercase;letter-spacing:0.05em;font-size:9px;");
+                    // dot
+                    cfrag.OpenElement(5, "span");
+                    cfrag.AddAttribute(6, "style", $"display:inline-block;width:6px;height:6px;border-radius:9999px;background:{c}");
+                    cfrag.CloseElement();
+                    // text
+                    cfrag.AddContent(7, $"{ShortEx(a)}→{ShortEx(b)}");
+                    cfrag.CloseElement();
+                    cfrag.OpenElement(5, "span"); cfrag.AddAttribute(6, "style", $"color:{c}"); cfrag.AddAttribute(7, "class", "text-sm font-semibold"); cfrag.AddContent(8, FormatPct(m?.Nai ?? 0)); cfrag.CloseElement();
+                    cfrag.CloseElement();
+
+                    cfrag.OpenElement(10, "div"); cfrag.AddAttribute(11, "class", "small"); cfrag.AddAttribute(12, "style", "margin-bottom:6px"); cfrag.AddContent(13, $"med {FormatPct(m?.Med ?? 0)} • {m?.Count ?? 0} ≥ thr"); cfrag.CloseElement();
+
+                    cfrag.OpenElement(20, "div"); cfrag.AddAttribute(21, "class", "row");
+                    // hit dots (8)
+                    cfrag.OpenElement(22, "div"); cfrag.AddAttribute(23, "class", "row");
+                    var last = hits.TakeLast(8).ToList();
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var val = i < last.Count ? last[i] == 1 : false;
+                        cfrag.OpenElement(24+i, "div"); cfrag.AddAttribute(25+i, "class", val ? "dot on" : "dot"); cfrag.CloseElement();
+                    }
+                    cfrag.CloseElement();
+                    cfrag.OpenElement(40, "span"); cfrag.AddAttribute(41, "class", "small"); cfrag.AddContent(42, $"best {m?.Best ?? "—"}"); cfrag.CloseElement();
+                    cfrag.CloseElement();
+
+                    // hover detail panel (lazy render only when hovered)
+                    if (_hoveredRouteKey == keyAttr)
+                    {
+                        var top = GetTopRows(a, b);
+                        var beVal = GetFee(a) + GetFee(b);
+                        cfrag.OpenElement(50, "div"); cfrag.AddAttribute(51, "class", "hover");
+                        cfrag.OpenElement(52, "div"); cfrag.AddAttribute(53, "class", "hover-panel");
+                        cfrag.OpenElement(54, "div"); cfrag.AddAttribute(55, "class", "hover-card");
+                        if (top.Count == 0)
+                        {
+                            cfrag.OpenElement(56, "div"); cfrag.AddAttribute(57, "class", "small"); cfrag.AddAttribute(58, "style", "color:#6B7280"); cfrag.AddContent(59, "No overlapping symbols"); cfrag.CloseElement();
+                        }
+                        else
+                        {
+                            int ridx = 0;
+                            foreach (var r in top)
+                            {
+                                cfrag.OpenElement(60+ridx, "div"); cfrag.AddAttribute(61+ridx, "class", "row"); cfrag.AddAttribute(62+ridx, "style", "padding:2px 0");
+                                cfrag.OpenElement(63+ridx, "div"); cfrag.AddAttribute(64+ridx, "class", "small"); cfrag.AddAttribute(65+ridx, "style", "width:80px;color:#D1D5DB"); cfrag.AddContent(66+ridx, r.Symbol); cfrag.CloseElement();
+                                // diverging bar
+                                cfrag.OpenElement(67+ridx, "div"); cfrag.AddAttribute(68+ridx, "class", "db");
+                                cfrag.OpenElement(69+ridx, "div"); cfrag.AddAttribute(70+ridx, "class", "db-axis"); cfrag.CloseElement();
+                                var bePct = Math.Min((double)((beVal/0.05m)*50m), 50d);
+                                cfrag.OpenElement(71+ridx, "div"); cfrag.AddAttribute(72+ridx, "class", "db-be"); cfrag.AddAttribute(73+ridx, "style", $"left: calc(50% + {bePct:F0}%);"); cfrag.CloseElement();
+                                cfrag.OpenElement(74+ridx, "div"); cfrag.AddAttribute(75+ridx, "class", "db-be"); cfrag.AddAttribute(76+ridx, "style", $"left: calc(50% - {bePct:F0}%);"); cfrag.CloseElement();
+                                var v = Math.Clamp(r.Spread, -0.05m, 0.05m);
+                                var w = (double)(Math.Abs(v) / 0.05m * 50m);
+                                var sideRight = v >= 0;
+                                var color = v >= beVal ? "#10b981" : v > 0 ? "#f59e0b" : "#ef4444";
+                                cfrag.OpenElement(77+ridx, "div"); cfrag.AddAttribute(78+ridx, "class", "db-fill"); cfrag.AddAttribute(79+ridx, "style", (sideRight ? "left:50%;" : "right:50%;") + $" width:{w:F0}%; background:{color}"); cfrag.CloseElement();
+                                cfrag.CloseElement();
+                                cfrag.OpenElement(80+ridx, "div"); cfrag.AddAttribute(81+ridx, "class", "small"); cfrag.AddAttribute(82+ridx, "style", $"width:64px;text-align:right;color:{GetNaiColor(r.Net)}"); cfrag.AddContent(83+ridx, FormatPct(r.Net)); cfrag.CloseElement();
+                                cfrag.CloseElement();
+                                ridx += 100;
+                            }
+                        }
+                        cfrag.CloseElement(); // hover-card
+                        cfrag.CloseElement(); // hover-panel
+                        cfrag.CloseElement(); // hover
+                    }
+                }));
+                builder.CloseElement();
+            }
+        }
+
+        builder.CloseElement(); // grid
+        builder.CloseElement(); // min-w
+        builder.CloseElement(); // overflow
+    };
+
+    private RenderFragment RenderTradebook() => builder =>
+    {
+        // derive lightweight opps from latest prices
+        var rows = new List<(string Symbol, string Buy, string Sell, decimal Nai, decimal Cap, int Score, decimal ExpProfit, int HitP, int Dwell)>();
+        foreach (var s in Symbols)
+        {
+            foreach (var a in Exchanges)
+            foreach (var b in Exchanges)
+            {
+                if (a == b) continue;
+                if (!string.IsNullOrEmpty(PairFilterBuy) && !string.IsNullOrEmpty(PairFilterSell))
+                {
+                    if (!(PairFilterBuy == a && PairFilterSell == b)) continue;
+                }
+                var qa = LatestPrices.Values.FirstOrDefault(p => p.Exchange.ToLowerInvariant() == a && p.TradingPair == s);
+                var qb = LatestPrices.Values.FirstOrDefault(p => p.Exchange.ToLowerInvariant() == b && p.TradingPair == s);
+                if (qa == null || qb == null || qa.AskPrice <= 0) continue;
+                var spread = (qb.BidPrice - qa.AskPrice) / qa.AskPrice;
+                var nai = spread - GetFee(a) - GetFee(b);
+                if (nai < MinSpread) continue;
+                var key = $"{a}->{b}";
+                var hits = _hits.TryGetValue(key, out var arr) ? arr : new List<int>();
+                var hitP = hits.Any() ? (int)Math.Round(hits.Average() * 100) : 0;
+                var dwell = hits.Any() ? (int)Math.Round((hits.Reverse<int>().TakeWhile(x => x == 1).Count() / (double)hits.Count) * 100) : 0;
+                var cap = 0.7m; // placeholder without books
+                var score = (int)Math.Round(100 * (0.45m * Math.Clamp(nai / (MinSpread * 2), 0, 1) + 0.2m * cap + 0.2m * (hitP / 100m) + 0.1m * (dwell / 100m) + 0.05m * 0.6m));
+                var exp = nai * Notional * cap;
+                rows.Add((s, a, b, nai, cap, score, exp, hitP, dwell));
+            }
+        }
+        var top = rows.OrderByDescending(r => r.Score).Take(10).ToList();
+
+        builder.OpenElement(0, "div"); builder.AddAttribute(1, "class", "overflow-x-auto");
+        builder.OpenElement(2, "table"); builder.AddAttribute(3, "class", "table");
+        builder.OpenElement(4, "thead");
+        builder.OpenElement(5, "tr");
+        string[] heads = new[]{"Score","Symbol","Route","NAI%","Cap@N","Hit%","Dwell","Exp Profit"};
+        for (int i=0;i<heads.Length;i++){ builder.OpenElement(6+i, "th"); builder.AddContent(7+i, heads[i]); builder.CloseElement(); }
+        builder.CloseElement(); builder.CloseElement();
+        builder.OpenElement(20, "tbody");
+        int rix = 0;
+        foreach (var r in top)
+        {
+            builder.OpenElement(21+rix, "tr");
+            builder.OpenElement(22, "td"); builder.AddContent(23, r.Score); builder.CloseElement();
+            builder.OpenElement(24, "td"); builder.AddContent(25, r.Symbol); builder.CloseElement();
+            builder.OpenElement(26, "td"); builder.AddContent(27, $"{r.Buy} → {r.Sell}"); builder.CloseElement();
+            builder.OpenElement(28, "td"); builder.AddAttribute(29, "class", "right"); builder.AddAttribute(30, "style", $"color:{GetNaiColor(r.Nai)}"); builder.AddContent(31, FormatPct(r.Nai)); builder.CloseElement();
+            builder.OpenElement(32, "td"); builder.AddAttribute(33, "class", "right"); builder.AddContent(34, $"{(int)(r.Cap*100)}%"); builder.CloseElement();
+            builder.OpenElement(35, "td"); builder.AddAttribute(36, "class", "right"); builder.AddContent(37, $"{r.HitP}%"); builder.CloseElement();
+            builder.OpenElement(38, "td"); builder.AddAttribute(39, "class", "right"); builder.AddContent(40, $"{r.Dwell}%"); builder.CloseElement();
+            builder.OpenElement(41, "td"); builder.AddAttribute(42, "class", "right"); builder.AddContent(43, r.ExpProfit.ToString("F2")); builder.CloseElement();
+            builder.CloseElement();
+            rix += 100;
+        }
+        builder.CloseElement(); // tbody
+        builder.CloseElement(); // table
+        builder.CloseElement(); // wrapper
+    };
+
+    private RenderFragment RenderCrossings() => builder =>
+    {
+        // latest by route
+        var latest = Events
+            .GroupBy(e => e.Key)
+            .Select(g => g.OrderByDescending(x => x.Timestamp).First())
+            .Take(40)
+            .ToList();
+
+        builder.OpenElement(0, "div"); builder.AddAttribute(1, "class", "overflow-x-auto");
+        builder.OpenElement(2, "table"); builder.AddAttribute(3, "class", "table");
+        builder.OpenElement(4, "thead"); builder.OpenElement(5, "tr");
+        string[] heads = new[]{"When","Symbol","Route","NAI@cross","NAI now","Recent hits","Action"};
+        for (int i=0;i<heads.Length;i++){ builder.OpenElement(6+i, "th"); builder.AddContent(7+i, heads[i]); builder.CloseElement(); }
+        builder.CloseElement(); builder.CloseElement();
+        builder.OpenElement(20, "tbody");
+        int ix = 0;
+        foreach (var e in latest)
+        {
+            var nowNai = _routeMeta.TryGetValue(e.Key, out var m) ? m.Nai : 0;
+            var col = GetNaiColor(nowNai);
+            builder.OpenElement(21+ix, "tr");
+            builder.OpenElement(22, "td"); builder.AddContent(23, HumanAge(e.Timestamp)); builder.CloseElement();
+            builder.OpenElement(24, "td"); builder.AddContent(25, e.Symbol); builder.CloseElement();
+            builder.OpenElement(26, "td"); builder.AddContent(27, e.Buy.ToUpper()+" → "+e.Sell.ToUpper()); builder.CloseElement();
+            builder.OpenElement(28, "td"); builder.AddAttribute(29, "class", "right"); builder.AddAttribute(30, "style", $"color:{GetNaiColor(e.Nai)}"); builder.AddContent(31, FormatPct(e.Nai)); builder.CloseElement();
+            builder.OpenElement(32, "td"); builder.AddAttribute(33, "class", "right"); builder.AddAttribute(34, "style", $"color:{col}"); builder.AddContent(35, FormatPct(nowNai)); builder.CloseElement();
+            builder.OpenElement(36, "td"); builder.AddContent(37, RenderHit8(_hits.TryGetValue(e.Key, out var h) ? h.TakeLast(8).ToList() : new List<int>(), col)); builder.CloseElement();
+            builder.OpenElement(38, "td"); builder.AddAttribute(39, "class", "right"); builder.AddContent(40, (RenderFragment)(c=>{ c.OpenElement(0,"button"); c.AddAttribute(1,"class","pill-sm"); c.AddContent(2,"Focus"); c.AddAttribute(3,"onclick", EventCallback.Factory.Create(this, () => { PairFilterBuy = e.Buy; PairFilterSell = e.Sell; })); c.CloseElement(); })); builder.CloseElement();
+            builder.CloseElement(); ix += 100;
+        }
+        builder.CloseElement(); builder.CloseElement(); builder.CloseElement();
+    };
+
+    private RenderFragment RenderTape() => builder =>
+    {
+        builder.OpenElement(0, "div");
+        if (Events.Count == 0)
+        {
+            builder.OpenElement(1, "div"); builder.AddAttribute(2, "class", "small"); builder.AddContent(3, "No recent events"); builder.CloseElement();
+        }
+        else
+        {
+            builder.OpenElement(10, "ul");
+            foreach (var e in Events.Take(20))
+            {
+                var col = GetNaiColor(e.Nai);
+                builder.OpenElement(11, "li"); builder.AddAttribute(12, "class", "tile"); builder.AddAttribute(13, "style", $"border-color:{col}");
+                builder.OpenElement(14, "div"); builder.AddAttribute(15, "class", "row");
+                builder.OpenElement(16, "span"); builder.AddAttribute(17, "class", "dot on"); builder.AddAttribute(18, "style", $"background:{col}"); builder.CloseElement();
+                builder.OpenElement(19, "span"); builder.AddAttribute(20, "class", "small"); builder.AddContent(21, e.Symbol); builder.CloseElement();
+                builder.OpenElement(22, "span"); builder.AddAttribute(23, "class", "small"); builder.AddContent(24, e.Buy.ToUpper()+"→"+e.Sell.ToUpper()); builder.CloseElement();
+                builder.OpenElement(25, "span"); builder.AddAttribute(26, "class", "small"); builder.AddAttribute(27, "style", $"margin-left:auto;color:{col}"); builder.AddContent(28, FormatPct(e.Nai)); builder.CloseElement();
+                builder.OpenElement(29, "button"); builder.AddAttribute(30, "class", "pill-sm"); builder.AddContent(31, "Dismiss"); builder.AddAttribute(32, "onclick", EventCallback.Factory.Create(this, () => { Events.Remove(e); })); builder.CloseElement();
+                builder.CloseElement();
+                builder.CloseElement();
+            }
+            builder.CloseElement();
+        }
+        builder.CloseElement();
+    };
+
+    private RenderFragment RenderHit8(List<int> arr, string color) => b =>
+    {
+        b.OpenElement(0, "div"); b.AddAttribute(1, "class", "row");
+        var last = arr.TakeLast(8).ToList();
+        for (int i=0;i<8;i++) { var val = i < last.Count ? last[i] == 1 : false; b.OpenElement(2+i, "div"); b.AddAttribute(3+i, "class", val?"dot on":"dot"); if (val) b.AddAttribute(4+i, "style", $"background:{color}"); b.CloseElement(); }
+        b.CloseElement();
+    };
+
+    private string GetNaiColor(decimal n)
+    {
+        if (n <= 0) return "#ef4444";
+        if (n < MinSpread * 0.5m) return "#f59e0b";
+        if (n < MinSpread * 1.2m) return "#22c55e";
+        if (n < MinSpread * 2m) return "#06b6d4";
+        return "#818cf8";
+    }
+
+    private string FormatPct(decimal v, int digits = 2)
+    {
+        return (v * 100).ToString($"F{digits}") + "%";
+    }
+
+    private string ShortEx(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return s;
+        var letters = new string(s.Where(char.IsLetter).ToArray()).ToUpperInvariant();
+        return letters.Length <= 3 ? letters : letters.Substring(0, 3);
+    }
+    private List<(string Symbol, decimal Spread, decimal Net)> GetTopRows(string a, string b)
+    {
+        var rows = new List<(string Symbol, decimal Spread, decimal Net)>();
+        foreach (var s in Symbols)
+        {
+            var qa = LatestPrices.Values.FirstOrDefault(p => p.Exchange.ToLowerInvariant() == a && p.TradingPair == s);
+            var qb = LatestPrices.Values.FirstOrDefault(p => p.Exchange.ToLowerInvariant() == b && p.TradingPair == s);
+            if (qa == null || qb == null || qa.AskPrice <= 0) continue;
+            var spread = (qb.BidPrice - qa.AskPrice) / qa.AskPrice;
+            var net = spread - GetFee(a) - GetFee(b);
+            rows.Add((s, spread, net));
+        }
+        return rows.OrderByDescending(r => r.Net).Take(3).ToList();
+    }
+    private string HumanAge(DateTimeOffset ts)
+    {
+        var s = Math.Max(0, (int)(DateTimeOffset.UtcNow - ts).TotalSeconds);
+        return s < 60 ? $"{s}s" : $"{s/60}m";
+    }
+
+    private class EventItem
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Key { get; set; } = string.Empty;
+        public DateTimeOffset Timestamp { get; set; }
+        public string Symbol { get; set; } = string.Empty;
+        public string Buy { get; set; } = string.Empty;
+        public string Sell { get; set; } = string.Empty;
+        public decimal Nai { get; set; }
+        public string Severity { get; set; } = "moderate";
+        public DateTimeOffset ExpiresAt { get; set; }
+    }
+}
+
+

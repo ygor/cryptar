@@ -27,10 +27,13 @@ public class ArbitrageHubTests
     private readonly Mock<ILogger<ExchangeHealthService>> _healthLoggerMock;
     private readonly Mock<ILogger<KrakenWebSocketClient>> _krakenLoggerMock;
     private readonly Mock<ILogger<CoinbaseWebSocketClient>> _coinbaseLoggerMock;
+    private readonly Mock<ILogger<BitvvoWebSocketClient>> _bitvavoLoggerMock;
     private readonly KrakenWebSocketClient _krakenClient;
     private readonly CoinbaseWebSocketClient _coinbaseClient;
+    private readonly BitvvoWebSocketClient _bitvavoClient;
     private readonly OpportunityHistory _opportunityHistory;
     private readonly ExchangeHealthService _exchangeHealthService;
+    private readonly OrderbookAggregationService _orderbookAggregation; // Feature 003 (T030)
 
     public ArbitrageHubTests()
     {
@@ -38,14 +41,20 @@ public class ArbitrageHubTests
         _healthLoggerMock = new Mock<ILogger<ExchangeHealthService>>();
         _krakenLoggerMock = new Mock<ILogger<KrakenWebSocketClient>>();
         _coinbaseLoggerMock = new Mock<ILogger<CoinbaseWebSocketClient>>();
+        _bitvavoLoggerMock = new Mock<ILogger<BitvvoWebSocketClient>>();
         
         _krakenClient = new KrakenWebSocketClient(_krakenLoggerMock.Object);
         _coinbaseClient = new CoinbaseWebSocketClient(_coinbaseLoggerMock.Object);
+        _bitvavoClient = new BitvvoWebSocketClient(_bitvavoLoggerMock.Object);
         _opportunityHistory = new OpportunityHistory(10);
         
         // Create a mock hub context for the health service
         var mockHubContext = new Mock<Microsoft.AspNetCore.SignalR.IHubContext<ArbitrageHub>>();
         _exchangeHealthService = new ExchangeHealthService(_healthLoggerMock.Object, mockHubContext.Object);
+        
+        // Feature 003 (T030): Create orderbook aggregation service
+        var orderbookLoggerMock = new Mock<ILogger<OrderbookAggregationService>>();
+        _orderbookAggregation = new OrderbookAggregationService(orderbookLoggerMock.Object);
     }
 
     [Fact]
@@ -55,8 +64,10 @@ public class ArbitrageHubTests
         var hub = new ArbitrageHub(
             _krakenClient,
             _coinbaseClient,
+            _bitvavoClient,
             _opportunityHistory,
             _exchangeHealthService,
+            _orderbookAggregation, // Feature 003 (T030)
             _loggerMock.Object);
 
         // Assert
@@ -70,8 +81,10 @@ public class ArbitrageHubTests
         var act = () => new ArbitrageHub(
             _krakenClient,
             _coinbaseClient,
+            _bitvavoClient,
             _opportunityHistory,
             null!, // ExchangeHealthService is null
+            _orderbookAggregation, // Feature 003 (T030)
             _loggerMock.Object);
 
         act.Should().Throw<ArgumentNullException>()
@@ -85,8 +98,10 @@ public class ArbitrageHubTests
         var hub = new ArbitrageHub(
             _krakenClient,
             _coinbaseClient,
+            _bitvavoClient,
             _opportunityHistory,
             _exchangeHealthService,
+            _orderbookAggregation, // Feature 003 (T030)
             _loggerMock.Object);
 
         var batch = new List<ArbitrageOpportunityDto>
@@ -111,8 +126,10 @@ public class ArbitrageHubTests
         var hub = new ArbitrageHub(
             _krakenClient,
             _coinbaseClient,
+            _bitvavoClient,
             _opportunityHistory,
             _exchangeHealthService,
+            _orderbookAggregation, // Feature 003 (T030)
             _loggerMock.Object);
 
         var health = new BackendExchangeHealth
@@ -139,8 +156,10 @@ public class ArbitrageHubTests
         var hub = new ArbitrageHub(
             _krakenClient,
             _coinbaseClient,
+            _bitvavoClient,
             _opportunityHistory,
             _exchangeHealthService,
+            _orderbookAggregation, // Feature 003 (T030)
             _loggerMock.Object);
 
         var healthMap = new Dictionary<string, BackendExchangeHealth>
@@ -184,8 +203,10 @@ public class ArbitrageHubTests
         var hub = new ArbitrageHub(
             _krakenClient,
             _coinbaseClient,
+            _bitvavoClient,
             _opportunityHistory,
             _exchangeHealthService,
+            _orderbookAggregation, // Feature 003 (T030)
             _loggerMock.Object);
 
         // Act - Note: OnConnectedAsync requires SignalR context, so we just verify the service has health
@@ -205,8 +226,10 @@ public class ArbitrageHubTests
         var hub = new ArbitrageHub(
             _krakenClient,
             _coinbaseClient,
+            _bitvavoClient,
             _opportunityHistory,
             _exchangeHealthService,
+            _orderbookAggregation, // Feature 003 (T030)
             _loggerMock.Object);
 
         var emptyBatch = new List<ArbitrageOpportunityDto>();

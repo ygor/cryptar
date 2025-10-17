@@ -1,0 +1,172 @@
+@*
+Exchange × Exchange Matrix - Professional Trading Terminal Style
+Shows NAI%, sparklines, hit indicators, and aggregates
+*@
+@using Cryptar.Frontend.Components
+@using static Cryptar.Frontend.Components.SpreadSparkline
+
+<div class="exchange-matrix-wrapper">
+    <div class="exchange-matrix-grid" style="grid-template-columns: 180px repeat(@Exchanges.Count, 1fr)">
+        <!-- Top-left corner -->
+        <div class="em-corner" />
+        
+        <!-- Column headers (Sell exchanges) -->
+        @foreach (var sellEx in Exchanges)
+        {
+            var colSum = GetColumnSum(sellEx);
+            <div class="em-col-header">
+                <div class="em-header-exchange">@sellEx.ToUpper()</div>
+                <div class="em-header-sum">in Σ @(colSum > 0 ? FormatPct(colSum) : "—")</div>
+            </div>
+        }
+        
+        <!-- Rows -->
+        @foreach (var buyEx in Exchanges)
+        {
+            var rowSum = GetRowSum(buyEx);
+            
+            <!-- Row header (Buy exchange) -->
+            <div class="em-row-header">
+                <div class="em-header-exchange">@buyEx.ToUpper()</div>
+                <div class="em-header-sum">out Σ @(rowSum > 0 ? FormatPct(rowSum) : "—")</div>
+            </div>
+            
+            <!-- Cells -->
+            @foreach (var sellEx in Exchanges)
+            {
+                @if (buyEx == sellEx)
+                {
+                    <div class="em-diagonal">—</div>
+                }
+                else
+                {
+                    var key = $"{buyEx}→{sellEx}";
+                    var cell = Cells.FirstOrDefault(c => c.Key == key);
+                    var isSelected = IsSelected(buyEx, sellEx);
+                    var accentColor = GetNAIColor(cell?.NAI ?? 0);
+                    
+                    <button class="em-cell @(isSelected ? "em-cell-selected" : "")"
+                            @onclick="() => OnSelect.InvokeAsync((buyEx, sellEx))"
+                            title="@buyEx.ToUpper()→@sellEx.ToUpper() | now @FormatPct(cell?.NAI ?? 0) • med @FormatPct(cell?.Median ?? 0) • @(cell?.Count ?? 0) syms ≥ thr • hit dots show last 8 ticks above threshold">
+                        <div class="em-cell-accent" style="background: @accentColor" />
+                        <div class="em-cell-content">
+                            <!-- Top row: Best symbol (left) + Route (right) -->
+                            <div class="em-cell-header">
+                                <div class="em-cell-route">@buyEx.ToUpper()→@sellEx.ToUpper()</div>
+                                @if (!string.IsNullOrEmpty(cell?.BestSymbol))
+                                {
+                                    <div class="em-cell-symbol">@cell.BestSymbol</div>
+                                }
+                            </div>
+                            
+                            <!-- Main: NAI with label -->
+                            <div class="em-cell-main">
+                                <div class="em-nai-section">
+                                    <div class="em-nai-label">NAI</div>
+                                    <div class="em-nai-value" style="color: @( (cell?.NAI ?? 0) >= 0 ? "#10B981" : "#EF4444")">@FormatPct(cell?.NAI ?? 0)</div>
+                                    <span class="em-median-inline">med @FormatPct(cell?.Median ?? 0)</span>
+                                </div>
+                                @if (cell?.Sparkline?.Any() == true)
+                                {
+                                    <div class="em-cell-sparkline">
+                                        <SpreadSparkline 
+                                            Symbol="@key"
+                                            DataPoints="@cell.Sparkline"
+                                            ThresholdPercent="@(Threshold * 100)"
+                                            Width="120"
+                                            Height="32"
+                                            ShowValue="false"
+                                            ShowLabel="false" />
+                                    </div>
+                                }
+                            </div>
+                            
+                            <!-- Bottom: Metadata -->
+                            <div class="em-cell-footer">
+                                <div class="em-footer-left"></div>
+                                @if (cell?.HitIndicators?.Any() == true)
+                                {
+                                    <div class="em-hit-indicators">
+                                        @foreach (var hit in cell.HitIndicators.TakeLast(8))
+                                        {
+                                            <div class="em-hit-dot" style="background: @(hit ? accentColor : "var(--bg-elevated)")" />
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </button>
+                }
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public List<string> Exchanges { get; set; } = new();
+    
+    [Parameter]
+    public List<MatrixCell> Cells { get; set; } = new();
+    
+    [Parameter]
+    public decimal Threshold { get; set; } = 0.002m;
+    
+    [Parameter]
+    public EventCallback<(string Buy, string Sell)> OnSelect { get; set; }
+    
+    [Parameter]
+    public string? SelectedBuy { get; set; }
+    
+    [Parameter]
+    public string? SelectedSell { get; set; }
+    
+    private bool IsSelected(string buy, string sell)
+    {
+        return (SelectedBuy == buy && SelectedSell == sell) ||
+               (SelectedBuy == buy && string.IsNullOrEmpty(SelectedSell)) ||
+               (SelectedSell == sell && string.IsNullOrEmpty(SelectedBuy));
+    }
+    
+    private decimal GetRowSum(string buyEx)
+    {
+        return Cells
+            .Where(c => c.Buy == buyEx && c.NAI > 0)
+            .Sum(c => c.NAI);
+    }
+    
+    private decimal GetColumnSum(string sellEx)
+    {
+        return Cells
+            .Where(c => c.Sell == sellEx && c.NAI > 0)
+            .Sum(c => c.NAI);
+    }
+    
+    private string GetNAIColor(decimal nai)
+    {
+        if (nai <= 0) return "#ef4444";
+        if (nai < Threshold * 0.5m) return "#f59e0b";
+        if (nai < Threshold * 1.2m) return "#22c55e";
+        if (nai < Threshold * 2m) return "#06b6d4";
+        return "#818cf8";
+    }
+    
+    private string FormatPct(decimal value)
+    {
+        return $"{(value * 100):F2}%";
+    }
+    
+    public class MatrixCell
+    {
+        public string Key { get; set; } = "";
+        public string Buy { get; set; } = "";
+        public string Sell { get; set; } = "";
+        public decimal NAI { get; set; }
+        public decimal Median { get; set; }
+        public string? BestSymbol { get; set; }
+        public int Count { get; set; }
+        public List<SpreadSparkline.SpreadDataPoint> Sparkline { get; set; } = new();
+        public List<bool> HitIndicators { get; set; } = new();
+    }
+}
+

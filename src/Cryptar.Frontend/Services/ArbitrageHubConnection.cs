@@ -1,6 +1,7 @@
 namespace Cryptar.Frontend.Services;
 
 using Cryptar.Shared.DTOs;
+using Cryptar.Shared.Models; // Feature 003 (T030)
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
 
@@ -24,6 +25,10 @@ public class ArbitrageHubConnection : IAsyncDisposable
     // Feature 002 (Phase 5 - T058): Exchange health events
     public event Action<ExchangeHealthDto>? OnExchangeHealthReceived;
     public event Action<Dictionary<string, ExchangeHealthDto>>? OnAllExchangeHealthReceived;
+
+    // Feature 003 (T030): Orderbook events
+    public event Action<OrderbookSnapshot>? OnOrderbookSnapshotReceived;
+    public event Action<string, string, string>? OnOrderbookErrorReceived; // exchange, pair, error
 
     public HubConnectionState ConnectionState => _connection?.State ?? HubConnectionState.Disconnected;
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
@@ -119,6 +124,23 @@ public class ArbitrageHubConnection : IAsyncDisposable
             OnAllExchangeHealthReceived?.Invoke(healthMap);
         });
 
+        // Feature 003 (T030): Orderbook snapshot handler
+        _connection.On<OrderbookSnapshot>("ReceiveOrderbookSnapshot", orderbook =>
+        {
+            Console.WriteLine($"[SignalR] ReceiveOrderbookSnapshot: {orderbook.Exchange} {orderbook.TradingPair}");
+            _logger.LogDebug("Orderbook snapshot received: {Exchange} {TradingPair}", 
+                orderbook.Exchange, orderbook.TradingPair);
+            OnOrderbookSnapshotReceived?.Invoke(orderbook);
+        });
+
+        _connection.On<string, string, string>("ReceiveOrderbookError", (exchange, pair, error) =>
+        {
+            Console.WriteLine($"[SignalR] ReceiveOrderbookError: {exchange} {pair} - {error}");
+            _logger.LogWarning("Orderbook error: {Exchange} {TradingPair} - {Error}", 
+                exchange, pair, error);
+            OnOrderbookErrorReceived?.Invoke(exchange, pair, error);
+        });
+
         _connection.Reconnecting += error =>
         {
             _reconnectAttempts++;
@@ -159,6 +181,31 @@ public class ArbitrageHubConnection : IAsyncDisposable
             _logger.LogError(ex, "Failed to connect to SignalR hub");
             OnConnectionStateChanged?.Invoke("Failed");
             throw;
+        }
+    }
+
+    // Feature 003 (T030): Request orderbook snapshot from backend
+    /// <summary>
+    /// Requests the current orderbook snapshot for a specific exchange and trading pair.
+    /// The response will be received via OnOrderbookSnapshotReceived event.
+    /// </summary>
+    public async Task RequestOrderbookSnapshot(string exchange, string tradingPair)
+    {
+        if (_connection == null || _connection.State != HubConnectionState.Connected)
+        {
+            _logger.LogWarning("Cannot request orderbook: not connected");
+            return;
+        }
+
+        try
+        {
+            Console.WriteLine($"[ArbitrageHubConnection] Requesting orderbook: {exchange} {tradingPair}");
+            await _connection.InvokeAsync("RequestOrderbookSnapshot", exchange, tradingPair);
+            _logger.LogDebug("Orderbook snapshot requested: {Exchange} {TradingPair}", exchange, tradingPair);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error requesting orderbook: {Exchange} {TradingPair}", exchange, tradingPair);
         }
     }
 

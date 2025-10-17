@@ -1,13 +1,12 @@
-/* Feature 002 (Phase 14 - T119): Top Navigation Bar Styles
-   Sticky header with institutional design */
+/* Top Navigation Bar - Using Design System */
 
 .top-nav-bar {
     position: sticky;
     top: 0;
     z-index: 50;
     height: 60px;
-    background: #0E1117;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: #0A0F14; /* Match dashboard/page bg */
+    border-bottom: 1px solid var(--border-default);
 }
 
 .nav-content {
@@ -15,7 +14,7 @@
     align-items: center;
     justify-content: space-between;
     height: 100%;
-    padding: 0 1.5rem;
+    padding: 0 var(--space-6);
     max-width: 1920px;
     margin: 0 auto;
 }
@@ -29,106 +28,134 @@
 .logo {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--space-3);
 }
 
 .logo-icon {
     width: 1.5rem;
     height: 1.5rem;
-    color: #0052FF;
+    color: #20E3F0;
 }
 
 .logo-text {
-    font-size: 1.125rem;
-    font-weight: 700;
-    color: #FFFFFF;
+    font-size: var(--text-lg);
+    font-weight: var(--font-bold);
+    color: var(--text-primary);
     letter-spacing: 0.05em;
 }
 
-/* Center: System Status */
+/* Center: Exchange Health */
 .nav-center {
     display: flex;
     align-items: center;
+    flex: 1;
+    justify-content: center;
+}
+
+.exchange-health-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.health-label {
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.exchange-indicators {
+    display: flex;
+    align-items: center;
+    gap: var(--space-5);
+}
+
+.exchange-indicator {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: default;
+    transition: opacity var(--transition-fast);
+}
+
+.exchange-indicator:hover {
+    opacity: 1;
+}
+
+.exchange-label {
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-family: var(--font-mono);
+}
+
+/* Right: System Status */
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
 }
 
 .system-status {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: var(--space-4);
 }
 
 .status-item {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-}
-
-.status-dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 9999px;
-    transition: all 200ms ease-out;
-}
-
-.status-dot.connected {
-    background-color: #10B981;
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
-}
-
-.status-dot.disconnected {
-    background-color: #6B7280;
+    gap: var(--space-2);
 }
 
 .status-label {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: #9CA3AF;
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.05em;
 }
 
 .status-value {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: #FFFFFF;
-    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
 }
 
 .status-divider {
     width: 1px;
     height: 1rem;
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: var(--border-default);
 }
 
-/* Right: Controls */
-.nav-right {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
+/* Icon buttons */
 .icon-button {
     display: flex;
     align-items: center;
     justify-content: center;
     width: 2.5rem;
     height: 2.5rem;
-    border-radius: 0.375rem;
-    color: #9CA3AF;
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
     background: transparent;
     border: none;
     cursor: pointer;
-    transition: all 150ms ease-out;
+    transition: all var(--transition-fast);
 }
 
 .icon-button:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: #FFFFFF;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
 }
 
 .icon-button:focus {
     outline: none;
-    box-shadow: 0 0 0 2px rgba(0, 82, 255, 0.5);
+    box-shadow: 0 0 0 2px var(--accent-primary);
 }
 
 .icon {
@@ -139,19 +166,26 @@
 /* Responsive adjustments */
 @media (max-width: 768px) {
     .nav-content {
-        padding: 0 1rem;
+        padding: 0 var(--space-4);
     }
 
     .logo-text {
-        font-size: 1rem;
+        font-size: var(--text-base);
     }
 
     .system-status {
-        gap: 0.75rem;
+        gap: var(--space-3);
     }
 
     .status-label {
         display: none;
     }
+    
+    .exchange-indicators {
+        gap: var(--space-3);
+    }
+    
+    .exchange-label {
+        display: none;
+    }
 }
-

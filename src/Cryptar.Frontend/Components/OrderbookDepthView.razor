@@ -1,0 +1,140 @@
+@* Feature 003 (Phase 5 - T028): Orderbook Depth View Component
+   Expandable panel showing multi-level orderbook (3-5 levels) *@
+@using Cryptar.Shared.Models
+
+@if (Orderbook == null || (GetAllBids().Count == 0 && GetAllAsks().Count == 0))
+{
+    <div class="orderbook-empty">
+        <svg class="empty-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span class="empty-text">@EmptyMessage</span>
+    </div>
+}
+else
+{
+    <div class="orderbook-depth">
+        
+        <!-- Orderbook Header -->
+        <div class="orderbook-header">
+            <div class="header-exchange">
+                <span class="exchange-name">@Orderbook.Exchange</span>
+                <span class="trading-pair">@Orderbook.TradingPair</span>
+            </div>
+            <div class="header-timestamp">
+                <span class="timestamp-label">Updated:</span>
+                <span class="timestamp-value">@GetTimestampDisplay()</span>
+            </div>
+        </div>
+
+        <!-- Two-column layout: Bids (left), Asks (right) -->
+        <div class="orderbook-grid">
+            
+            <!-- Bids (left side) -->
+            <div class="orderbook-side bids-side">
+                <div class="side-header">
+                    <span class="header-label">BIDS</span>
+                    <span class="header-sublabel">(Buy Orders)</span>
+                </div>
+                <div class="orderbook-levels">
+                    @foreach (var (bid, index) in GetAllBids().OrderByDescending(b => b.Price).Take(MaxLevels).Select((b, i) => (b, i)))
+                    {
+                        <div class="level-row" style="@GetVolumeBarStyle(bid.Volume, maxBidVolume, "bid")">
+                            <span class="level-index">@(index + 1)</span>
+                            <span class="level-price bid-price">€@bid.Price.ToString("N2")</span>
+                            <span class="level-volume">@bid.Volume.ToString("F4")</span>
+                            <span class="level-cumulative">@GetCumulativeVolume(GetAllBids(), index).ToString("F4")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Asks (right side) -->
+            <div class="orderbook-side asks-side">
+                <div class="side-header">
+                    <span class="header-label">ASKS</span>
+                    <span class="header-sublabel">(Sell Orders)</span>
+                </div>
+                <div class="orderbook-levels">
+                    @foreach (var (ask, index) in GetAllAsks().OrderBy(a => a.Price).Take(MaxLevels).Select((a, i) => (a, i)))
+                    {
+                        <div class="level-row" style="@GetVolumeBarStyle(ask.Volume, maxAskVolume, "ask")">
+                            <span class="level-index">@(index + 1)</span>
+                            <span class="level-price ask-price">€@ask.Price.ToString("N2")</span>
+                            <span class="level-volume">@ask.Volume.ToString("F4")</span>
+                            <span class="level-cumulative">@GetCumulativeVolume(GetAllAsks(), index).ToString("F4")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Legend -->
+        <div class="orderbook-legend">
+            <div class="legend-item">
+                <span class="legend-label">#</span>
+                <span class="legend-description">Level</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-label">Price</span>
+                <span class="legend-description">Per unit</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-label">Volume</span>
+                <span class="legend-description">At this level</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-label">Cumulative</span>
+                <span class="legend-description">Total from top</span>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public OrderbookSnapshot? Orderbook { get; set; }
+    [Parameter] public int MaxLevels { get; set; } = 5;
+    [Parameter] public string EmptyMessage { get; set; } = "Orderbook not available";
+
+    private List<OrderbookLevel> GetAllBids()
+    {
+        if (Orderbook == null) return new List<OrderbookLevel>();
+        var allBids = new List<OrderbookLevel> { Orderbook.TopBid };
+        allBids.AddRange(Orderbook.BidLevels);
+        return allBids;
+    }
+
+    private List<OrderbookLevel> GetAllAsks()
+    {
+        if (Orderbook == null) return new List<OrderbookLevel>();
+        var allAsks = new List<OrderbookLevel> { Orderbook.TopAsk };
+        allAsks.AddRange(Orderbook.AskLevels);
+        return allAsks;
+    }
+
+    private decimal maxBidVolume => GetAllBids().Any() ? GetAllBids().Max(b => b.Volume) : 1m;
+    private decimal maxAskVolume => GetAllAsks().Any() ? GetAllAsks().Max(a => a.Volume) : 1m;
+
+    private string GetTimestampDisplay()
+    {
+        if (Orderbook == null) return "N/A";
+        var age = (DateTimeOffset.UtcNow - Orderbook.Timestamp).TotalSeconds;
+        if (age < 1) return "Just now";
+        return $"{age:F1}s ago";
+    }
+
+    private decimal GetCumulativeVolume(List<OrderbookLevel> levels, int currentIndex)
+    {
+        return levels.Take(currentIndex + 1).Sum(l => l.Volume);
+    }
+
+    private string GetVolumeBarStyle(decimal volume, decimal maxVolume, string side)
+    {
+        if (maxVolume == 0) return "";
+        var percentage = (double)(volume / maxVolume) * 100.0;
+        var color = side == "bid" ? "rgba(46, 213, 115, 0.15)" : "rgba(231, 76, 60, 0.15)";
+        return $"background: linear-gradient(to right, {color} {percentage:F1}%, transparent {percentage:F1}%);";
+    }
+}
+

@@ -7,21 +7,52 @@ using Microsoft.Extensions.Logging;
 public class OpportunityDetectionService
 {
     private readonly ILogger<OpportunityDetectionService> _logger;
+    private readonly OrderbookAggregationService _orderbookAggregation; // Feature 003 (T021)
+    private readonly CostCalculationService _costCalculation; // NAI calculations
     private decimal _spreadThreshold = 0.30m; // Default 0.3% from spec
+    private decimal _takerFee = 0.0007m; // Default 0.07% taker fee
+    private bool _useMakerOrders = false; // Default to taker
+    private decimal _notional = 1000m; // Default notional for cost calculations
 
     public decimal SpreadThreshold => _spreadThreshold;
+    public decimal TakerFee => _takerFee;
+    public bool UseMakerOrders => _useMakerOrders;
+    public decimal Notional => _notional;
 
     public event Action<ArbitrageOpportunityDto>? OnOpportunityDetected;
 
-    public OpportunityDetectionService(ILogger<OpportunityDetectionService> logger)
+    public OpportunityDetectionService(
+        ILogger<OpportunityDetectionService> logger,
+        OrderbookAggregationService orderbookAggregation, // Feature 003 (T021)
+        CostCalculationService costCalculation) // NAI calculations
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _orderbookAggregation = orderbookAggregation ?? throw new ArgumentNullException(nameof(orderbookAggregation));
+        _costCalculation = costCalculation ?? throw new ArgumentNullException(nameof(costCalculation));
     }
 
     public void SetSpreadThreshold(decimal thresholdPercent)
     {
         _spreadThreshold = thresholdPercent;
         _logger.LogInformation("Spread threshold updated to {Threshold}%", thresholdPercent);
+    }
+    
+    public void SetTakerFee(decimal feePercent)
+    {
+        _takerFee = feePercent;
+        _logger.LogInformation("Taker fee updated to {Fee}%", feePercent);
+    }
+    
+    public void SetOrderType(bool useMaker)
+    {
+        _useMakerOrders = useMaker;
+        _logger.LogInformation("Order type updated to {Type}", useMaker ? "Maker" : "Taker");
+    }
+    
+    public void SetNotional(decimal notionalAmount)
+    {
+        _notional = notionalAmount;
+        _logger.LogInformation("Notional updated to {Notional}", notionalAmount);
     }
 
     public async Task<List<ArbitrageOpportunityDto>> DetectOpportunityAsync(PriceFeed feed)
@@ -72,13 +103,28 @@ public class OpportunityDetectionService
                 var buyPrice = priceSnapshot[buyExchange].AskPrice;
                 var sellPrice = priceSnapshot[sellExchange].BidPrice;
 
+                // Feature 003 (T021): Fetch orderbooks for volume data (optional)
+                var buyOrderbook = _orderbookAggregation.GetOrderbook(buyExchange, tradingPair);
+                var sellOrderbook = _orderbookAggregation.GetOrderbook(sellExchange, tradingPair);
+
+                // Note: Orderbooks are optional - we'll still calculate opportunities without them
+                // Volume data will fallback to price feed volumes if orderbooks are unavailable
+                if (buyOrderbook == null || sellOrderbook == null)
+                {
+                    _logger.LogDebug("⚠️ {BuyEx}↔{SellEx} - orderbooks not available, will use price feed volumes as fallback", buyExchange, sellExchange);
+                }
+
                 var opportunity = CalculateOpportunity(
                     buyExchange,
                     sellExchange,
+                    priceSnapshot[buyExchange],
+                    priceSnapshot[sellExchange],
                     buyPrice,
                     sellPrice,
                     tradingPair,
-                    _spreadThreshold
+                    _spreadThreshold,
+                    buyOrderbook,
+                    sellOrderbook
                 );
 
                 allOpportunities.Add(opportunity);
@@ -115,13 +161,17 @@ public class OpportunityDetectionService
         return await Task.FromResult(allOpportunities);
     }
 
-    private static ArbitrageOpportunityDto CalculateOpportunity(
+    private ArbitrageOpportunityDto CalculateOpportunity(
         string buyExchange,
         string sellExchange,
+        PriceUpdateDto buyPriceUpdate,
+        PriceUpdateDto sellPriceUpdate,
         decimal buyPrice,
         decimal sellPrice,
         string tradingPair,
-        decimal spreadThreshold)
+        decimal spreadThreshold,
+        Cryptar.Shared.Models.OrderbookSnapshot? buyOrderbook,
+        Cryptar.Shared.Models.OrderbookSnapshot? sellOrderbook)
     {
         var spread = ArbitrageOpportunityDto.CalculateSpreadPercent(buyPrice, sellPrice);
 
@@ -153,6 +203,38 @@ public class OpportunityDetectionService
         // Feature 002: Create ExchangeCombinationId (alphabetically sorted)
         var exchangeCombinationId = CreateExchangeCombinationId(buyExchange, sellExchange);
 
+        // Feature 003 (T021): Calculate volume fields with fallback to price feed volumes
+        // Priority: Orderbook volumes (most accurate) > Price feed volumes (fallback) > 0 (no data)
+        var buyVolumeAvailable = buyOrderbook?.TopAsk?.Volume 
+            ?? buyPriceUpdate.AskVolume 
+            ?? 0m;
+        var sellVolumeAvailable = sellOrderbook?.TopBid?.Volume 
+            ?? sellPriceUpdate.BidVolume 
+            ?? 0m;
+        var maxExecutableVolume = Math.Min(buyVolumeAvailable, sellVolumeAvailable);
+        
+        // Use orderbook timestamp if available, otherwise use price update timestamp
+        var orderbookTimestamp = buyOrderbook?.Timestamp 
+            ?? sellOrderbook?.Timestamp 
+            ?? buyPriceUpdate.Timestamp;
+        
+        // NAI Calculations: Estimate liquidity and calculate comprehensive costs
+        var liquidityScore = _costCalculation.EstimateLiquidity(buyVolumeAvailable, sellVolumeAvailable);
+        var grossSpreadDecimal = spread / 100m; // Convert from percentage to decimal
+        var costs = _costCalculation.CalculateCosts(
+            grossSpreadDecimal,
+            _takerFee,
+            _useMakerOrders,
+            _notional,
+            liquidityScore);
+        var naiPercent = _costCalculation.CalculateNaiPercent(grossSpreadDecimal, costs) * 100m; // Convert back to percentage
+        
+        // Operational readiness checks
+        var readiness = _costCalculation.EstimateReadiness(buyExchange, sellExchange, tradingPair, liquidityScore);
+        
+        // Latency estimation
+        var latencyMs = _costCalculation.EstimateLatencyMs(buyExchange, sellExchange);
+
         return new ArbitrageOpportunityDto
         {
             Id = Guid.NewGuid(),
@@ -167,8 +249,25 @@ public class OpportunityDetectionService
             ProfitPerBtc = profitPerBtc,
             BuyFeeAmount = buyFeeAmount,
             SellFeeAmount = sellFeeAmount,
+            BuyFeePercent = buyFees.TakerFeePercent,
+            SellFeePercent = sellFees.TakerFeePercent,
             DetectedAt = DateTimeOffset.UtcNow,
-            ViabilityStatus = viabilityStatus
+            ViabilityStatus = viabilityStatus,
+            
+            // Feature 003 (T021): Volume and orderbook fields
+            BuyVolumeAvailable = buyVolumeAvailable,
+            SellVolumeAvailable = sellVolumeAvailable,
+            MaxExecutableVolume = maxExecutableVolume,
+            OrderbookTimestamp = orderbookTimestamp,
+            BuyOrderbook = buyOrderbook,
+            SellOrderbook = sellOrderbook,
+            
+            // Enhanced metrics for comprehensive dashboard
+            NaiPercent = naiPercent,
+            Costs = costs,
+            Readiness = readiness,
+            LatencyMs = latencyMs,
+            LiquidityScore = liquidityScore
         };
     }
 

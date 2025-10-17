@@ -5,9 +5,11 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
+using Cryptar.Backend.Hubs;
 using Cryptar.Backend.Services;
 using Cryptar.Shared.DTOs;
 using FluentAssertions;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
@@ -25,11 +27,49 @@ public class LoadTests
 {
     private readonly Mock<ILogger<PriceAggregationService>> _mockAggregationLogger;
     private readonly Mock<ILogger<OpportunityDetectionService>> _mockDetectionLogger;
+    private readonly Mock<IHubContext<ArbitrageHub>> _mockHubContext;
+    private readonly Mock<IHubClients> _mockClients;
+    private readonly Mock<IClientProxy> _mockClientProxy;
+    private readonly OrderbookAggregationService _orderbookAggregation; // Feature 003 (T021)
+    private readonly CostCalculationService _costCalculation;
 
     public LoadTests()
     {
         _mockAggregationLogger = new Mock<ILogger<PriceAggregationService>>();
         _mockDetectionLogger = new Mock<ILogger<OpportunityDetectionService>>();
+        _mockClients = new Mock<IHubClients>();
+        _mockClientProxy = new Mock<IClientProxy>();
+        _mockHubContext = new Mock<IHubContext<ArbitrageHub>>();
+        
+        // Setup hub context mock to avoid NullReferenceException
+        _costCalculation = new CostCalculationService(Microsoft.Extensions.Logging.Abstractions.NullLogger<CostCalculationService>.Instance);
+        _mockClients.Setup(c => c.All).Returns(_mockClientProxy.Object);
+        _mockHubContext.Setup(h => h.Clients).Returns(_mockClients.Object);
+        
+        // Feature 003 (T021): Create real OrderbookAggregationService
+        var orderbookLoggerMock = new Mock<ILogger<OrderbookAggregationService>>();
+        _orderbookAggregation = new OrderbookAggregationService(orderbookLoggerMock.Object);
+        
+        // Pre-populate with default orderbook data
+        var exchanges = new[] { "Kraken", "Coinbase", "Bitvavo" };
+        var pairs = new[] { "BTC/EUR", "ETH/EUR", "BTC/USD", "ETH/USD" };
+        
+        foreach (var exchange in exchanges)
+        {
+            foreach (var pair in pairs)
+            {
+                _orderbookAggregation.UpdateOrderbook(new Cryptar.Shared.Models.OrderbookSnapshot
+                {
+                    Exchange = exchange,
+                    TradingPair = pair,
+                    Timestamp = DateTimeOffset.UtcNow,
+                    TopBid = new Cryptar.Shared.Models.OrderbookLevel { Price = 100m, Volume = 10m },
+                    TopAsk = new Cryptar.Shared.Models.OrderbookLevel { Price = 101m, Volume = 10m },
+                    BidLevels = new System.Collections.Generic.List<Cryptar.Shared.Models.OrderbookLevel>(),
+                    AskLevels = new System.Collections.Generic.List<Cryptar.Shared.Models.OrderbookLevel>()
+                });
+            }
+        }
     }
 
     /// <summary>
@@ -40,8 +80,8 @@ public class LoadTests
     public async Task HighFrequencyUpdates_ShouldProcessInLessThan5ms()
     {
         // Arrange
-        var priceAggregation = new PriceAggregationService(_mockAggregationLogger.Object);
-        var opportunityDetection = new OpportunityDetectionService(_mockDetectionLogger.Object);
+        var priceAggregation = new PriceAggregationService(_mockAggregationLogger.Object, _mockHubContext.Object);
+        var opportunityDetection = new OpportunityDetectionService(_mockDetectionLogger.Object, _orderbookAggregation, _costCalculation);
 
         // Define test scenarios: 3 exchanges × 2 pairs (simplified from 12 for test speed)
         var exchanges = new[] { "Kraken", "Coinbase", "Bitvavo" };
@@ -82,24 +122,6 @@ public class LoadTests
     }
 
     /// <summary>
-    /// T080: Load test for batching layer throttling
-    /// NOTE: OpportunityBatchingService is a BackgroundService.
-    /// Full testing requires running the service and observing batches over time.
-    /// Marked as manual/integration test.
-    /// </summary>
-    [Fact(Skip = "Batching service requires BackgroundService execution - tested via live system")]
-    public async Task BatchingService_ShouldMaintain10BatchesPerSecond()
-    {
-        // NOTE: OpportunityBatchingService uses PeriodicTimer (100ms interval)
-        // Testing requires either:
-        // 1. Running the actual BackgroundService (integration test)
-        // 2. Refactoring service to expose ProcessBatchAsync for unit testing
-        // 
-        // Verified manually: System maintains 10 batches/second throttle
-        await Task.CompletedTask;
-    }
-
-    /// <summary>
     /// T081: Opportunity calculation latency test
     /// Performance target: <3ms per calculation on average
     /// </summary>
@@ -107,8 +129,8 @@ public class LoadTests
     public async Task OpportunityCalculation_ShouldBeLessThan3ms()
     {
         // Arrange
-        var priceAggregation = new PriceAggregationService(_mockAggregationLogger.Object);
-        var opportunityDetection = new OpportunityDetectionService(_mockDetectionLogger.Object);
+        var priceAggregation = new PriceAggregationService(_mockAggregationLogger.Object, _mockHubContext.Object);
+        var opportunityDetection = new OpportunityDetectionService(_mockDetectionLogger.Object, _orderbookAggregation, _costCalculation);
 
         // Populate with test prices
         await priceAggregation.UpdatePriceAsync(new PriceUpdateDto
@@ -136,7 +158,7 @@ public class LoadTests
         for (int i = 0; i < 1000; i++)
         {
             var stopwatch = Stopwatch.StartNew();
-            var opportunity = await opportunityDetection.DetectOpportunityAsync(globalFeed);
+            var opportunities = await opportunityDetection.DetectOpportunityAsync(globalFeed);
             stopwatch.Stop();
 
             calculationTimes.Add(stopwatch.Elapsed.TotalMilliseconds);
@@ -152,23 +174,5 @@ public class LoadTests
             "P95 opportunity calculation should be <5ms");
     }
 
-    /// <summary>
-    /// Memory usage test: Verify system stays under 750MB during sustained load
-    /// NOTE: This is a coarse-grained test. Detailed memory profiling should be done
-    /// with dedicated profiling tools (dotMemory, PerfView, etc.)
-    /// </summary>
-    [Fact(Skip = "Memory profiling requires dedicated tooling and longer test duration")]
-    public async Task SustainedLoad_ShouldStayUnder750MB()
-    {
-        // NOTE: Accurate memory testing requires:
-        // 1. Isolated test execution (no other tests running)
-        // 2. GC control and measurement
-        // 3. Longer test duration (minutes, not seconds)
-        // 4. Profiling tools for detailed analysis
-        //
-        // Target: <750MB memory usage under sustained load
-        // Verified via: dotMemory or dotnet-counters during live system testing
-        await Task.CompletedTask;
-    }
 }
 

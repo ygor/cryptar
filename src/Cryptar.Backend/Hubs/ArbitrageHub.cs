@@ -4,6 +4,7 @@ using Cryptar.Backend.Exchanges;
 using Cryptar.Backend.Models;
 using Cryptar.Backend.Services; // Feature 002 (T034)
 using Cryptar.Shared.DTOs;
+using Cryptar.Shared.Models; // Feature 003 (T030)
 using Microsoft.AspNetCore.SignalR;
 
 public class ArbitrageHub : Hub
@@ -13,6 +14,7 @@ public class ArbitrageHub : Hub
     private readonly BitvvoWebSocketClient _bitvavoClient;
     private readonly OpportunityHistory _opportunityHistory;
     private readonly ExchangeHealthService _exchangeHealthService; // Feature 002 (T034)
+    private readonly OrderbookAggregationService _orderbookAggregation; // Feature 003 (T030)
     private readonly ILogger<ArbitrageHub> _logger;
 
     public ArbitrageHub(
@@ -21,6 +23,7 @@ public class ArbitrageHub : Hub
         BitvvoWebSocketClient bitvavoClient,
         OpportunityHistory opportunityHistory,
         ExchangeHealthService exchangeHealthService, // Feature 002 (T034)
+        OrderbookAggregationService orderbookAggregation, // Feature 003 (T030)
         ILogger<ArbitrageHub> logger)
     {
         _krakenClient = krakenClient ?? throw new ArgumentNullException(nameof(krakenClient));
@@ -28,6 +31,7 @@ public class ArbitrageHub : Hub
         _bitvavoClient = bitvavoClient ?? throw new ArgumentNullException(nameof(bitvavoClient));
         _opportunityHistory = opportunityHistory ?? throw new ArgumentNullException(nameof(opportunityHistory));
         _exchangeHealthService = exchangeHealthService ?? throw new ArgumentNullException(nameof(exchangeHealthService));
+        _orderbookAggregation = orderbookAggregation ?? throw new ArgumentNullException(nameof(orderbookAggregation));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -136,6 +140,43 @@ public class ArbitrageHub : Hub
     public async Task SendAllExchangeHealth(Dictionary<string, ExchangeHealth> healthMap)
     {
         await Clients.All.SendAsync("ReceiveAllExchangeHealth", healthMap);
+    }
+
+    // Feature 003 (T030): Request orderbook snapshot
+    /// <summary>
+    /// Retrieves the current orderbook snapshot for a specific exchange and trading pair.
+    /// Called by the frontend when the user expands the orderbook depth view.
+    /// </summary>
+    /// <param name="exchange">Exchange name (e.g., "Kraken", "Coinbase")</param>
+    /// <param name="tradingPair">Trading pair (e.g., "BTC/EUR")</param>
+    public async Task RequestOrderbookSnapshot(string exchange, string tradingPair)
+    {
+        _logger.LogInformation("Orderbook snapshot requested: {Exchange} {TradingPair} by {ConnectionId}", 
+            exchange, tradingPair, Context.ConnectionId);
+
+        try
+        {
+            var orderbook = _orderbookAggregation.GetOrderbook(exchange, tradingPair);
+
+            if (orderbook == null)
+            {
+                _logger.LogWarning("Orderbook not available: {Exchange} {TradingPair}", exchange, tradingPair);
+                await Clients.Caller.SendAsync("ReceiveOrderbookError", 
+                    exchange, tradingPair, "Orderbook not available or stale");
+                return;
+            }
+
+            _logger.LogInformation("Sending orderbook snapshot: {Exchange} {TradingPair} with {BidLevels} bid levels and {AskLevels} ask levels", 
+                exchange, tradingPair, orderbook.BidLevels.Count, orderbook.AskLevels.Count);
+
+            await Clients.Caller.SendAsync("ReceiveOrderbookSnapshot", orderbook);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error retrieving orderbook: {Exchange} {TradingPair}", exchange, tradingPair);
+            await Clients.Caller.SendAsync("ReceiveOrderbookError", 
+                exchange, tradingPair, $"Error: {ex.Message}");
+        }
     }
 }
 

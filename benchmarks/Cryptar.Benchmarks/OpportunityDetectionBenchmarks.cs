@@ -3,10 +3,13 @@
 
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Order;
+using Cryptar.Backend.Hubs;
 using Cryptar.Backend.Models;
 using Cryptar.Backend.Services;
 using Cryptar.Shared.DTOs;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace Cryptar.Benchmarks;
 
@@ -29,8 +32,18 @@ public class OpportunityDetectionBenchmarks
     [GlobalSetup]
     public async Task Setup()
     {
-        _priceAggregation = new PriceAggregationService(NullLogger<PriceAggregationService>.Instance);
-        _opportunityDetection = new OpportunityDetectionService(NullLogger<OpportunityDetectionService>.Instance);
+        // Setup mocks for services
+        var mockHubContext = new Mock<IHubContext<ArbitrageHub>>();
+        var mockClients = new Mock<IHubClients>();
+        var mockClientProxy = new Mock<IClientProxy>();
+        mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
+        mockHubContext.Setup(h => h.Clients).Returns(mockClients.Object);
+
+        var orderbookAggregation = new OrderbookAggregationService(NullLogger<OrderbookAggregationService>.Instance);
+        var costCalc = new CostCalculationService(NullLogger<CostCalculationService>.Instance);
+
+        _priceAggregation = new PriceAggregationService(NullLogger<PriceAggregationService>.Instance, mockHubContext.Object);
+        _opportunityDetection = new OpportunityDetectionService(NullLogger<OpportunityDetectionService>.Instance, orderbookAggregation, costCalc);
 
         // Setup 1: 3 exchanges × 4 pairs = 12 prices (realistic current scenario)
         _feed12Prices = await SetupRealisticFeed();
@@ -42,9 +55,10 @@ public class OpportunityDetectionBenchmarks
     // ========== Realistic Scenario Benchmarks (12 prices) ==========
 
     [Benchmark(Description = "Detect opportunity (3 exchanges × 4 pairs = 12 prices)")]
-    public async Task<ArbitrageOpportunityDto?> DetectOpportunity_12Prices()
+    public async Task<int> DetectOpportunity_12Prices()
     {
-        return await _opportunityDetection.DetectOpportunityAsync(_feed12Prices);
+        var results = await _opportunityDetection.DetectOpportunityAsync(_feed12Prices);
+        return results.Count;
     }
 
     [Benchmark(Description = "Detect opportunity 10 times (12 prices)")]
@@ -53,8 +67,8 @@ public class OpportunityDetectionBenchmarks
         int count = 0;
         for (int i = 0; i < 10; i++)
         {
-            var result = await _opportunityDetection.DetectOpportunityAsync(_feed12Prices);
-            if (result != null) count++;
+            var results = await _opportunityDetection.DetectOpportunityAsync(_feed12Prices);
+            count += results.Count;
         }
         return count;
     }
@@ -65,8 +79,8 @@ public class OpportunityDetectionBenchmarks
         int count = 0;
         for (int i = 0; i < 100; i++)
         {
-            var result = await _opportunityDetection.DetectOpportunityAsync(_feed12Prices);
-            if (result != null) count++;
+            var results = await _opportunityDetection.DetectOpportunityAsync(_feed12Prices);
+            count += results.Count;
         }
         return count;
     }
@@ -74,9 +88,10 @@ public class OpportunityDetectionBenchmarks
     // ========== Scalability Benchmarks (100 prices) ==========
 
     [Benchmark(Description = "Detect opportunity (10 exchanges × 10 pairs = 100 prices)")]
-    public async Task<ArbitrageOpportunityDto?> DetectOpportunity_100Prices()
+    public async Task<int> DetectOpportunity_100Prices()
     {
-        return await _opportunityDetection.DetectOpportunityAsync(_feed100Prices);
+        var results = await _opportunityDetection.DetectOpportunityAsync(_feed100Prices);
+        return results.Count;
     }
 
     [Benchmark(Description = "Detect opportunity 10 times (100 prices)")]
@@ -85,8 +100,8 @@ public class OpportunityDetectionBenchmarks
         int count = 0;
         for (int i = 0; i < 10; i++)
         {
-            var result = await _opportunityDetection.DetectOpportunityAsync(_feed100Prices);
-            if (result != null) count++;
+            var results = await _opportunityDetection.DetectOpportunityAsync(_feed100Prices);
+            count += results.Count;
         }
         return count;
     }
@@ -101,7 +116,13 @@ public class OpportunityDetectionBenchmarks
         var exchanges = new[] { "Kraken", "Coinbase", "Bitvavo" };
         var tradingPairs = new[] { "BTC/EUR", "ETH/EUR", "BTC/USD", "ETH/USD" };
 
-        var aggregation = new PriceAggregationService(NullLogger<PriceAggregationService>.Instance);
+        var mockHubContext = new Mock<IHubContext<ArbitrageHub>>();
+        var mockClients = new Mock<IHubClients>();
+        var mockClientProxy = new Mock<IClientProxy>();
+        mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
+        mockHubContext.Setup(h => h.Clients).Returns(mockClients.Object);
+
+        var aggregation = new PriceAggregationService(NullLogger<PriceAggregationService>.Instance, mockHubContext.Object);
         var random = new Random(42);
 
         foreach (var exchange in exchanges)
@@ -142,7 +163,13 @@ public class OpportunityDetectionBenchmarks
             "ETH/GBP", "XRP/EUR", "LTC/EUR", "ADA/EUR", "DOT/EUR"
         };
 
-        var aggregation = new PriceAggregationService(NullLogger<PriceAggregationService>.Instance);
+        var mockHubContext = new Mock<IHubContext<ArbitrageHub>>();
+        var mockClients = new Mock<IHubClients>();
+        var mockClientProxy = new Mock<IClientProxy>();
+        mockClients.Setup(c => c.All).Returns(mockClientProxy.Object);
+        mockHubContext.Setup(h => h.Clients).Returns(mockClients.Object);
+
+        var aggregation = new PriceAggregationService(NullLogger<PriceAggregationService>.Instance, mockHubContext.Object);
         var random = new Random(42);
 
         foreach (var exchange in exchanges)

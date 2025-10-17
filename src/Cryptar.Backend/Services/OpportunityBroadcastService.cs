@@ -47,50 +47,46 @@ public class OpportunityBroadcastService : BackgroundService
             // Set threshold from configuration
             _opportunityDetection.SetSpreadThreshold(_settings.SpreadThresholdPercent);
 
-            // Wire up price feed updates to opportunity detection AND price broadcasts
-            _priceAggregation.OnPriceFeedUpdated += async (feed, tradingPair) =>
+            // Wire up price feed updates to opportunity detection (Feature 002: multi-exchange, multi-pair)
+            _priceAggregation.OnPriceFeedUpdated += async (globalFeed, tradingPair) =>
             {
-                _logger.LogDebug("📢 PriceFeedUpdated event received for {TradingPair}", tradingPair);
+                _logger.LogInformation("📢 PriceFeedUpdated event received for {TradingPair}", tradingPair);
                 
-                // Broadcast price updates (with throttling)
-                if (feed.KrakenPrice != null && _throttleService.TryAcquire("PriceUpdate"))
+                // Get prices for this specific trading pair across all exchanges
+                var pricesForPair = globalFeed.GetPricesForPair(tradingPair);
+                _logger.LogInformation("Found {Count} exchanges with prices for {TradingPair}", pricesForPair.Count, tradingPair);
+
+                if (pricesForPair.Count < 2)
                 {
-                    _logger.LogInformation("📤 Broadcasting Kraken price via SignalR: {TradingPair} Bid={Bid} Ask={Ask}",
-                        feed.KrakenPrice.TradingPair, feed.KrakenPrice.BidPrice, feed.KrakenPrice.AskPrice);
-                    await _hubContext.Clients.All.SendAsync(
-                        "ReceivePriceUpdate",
-                        feed.KrakenPrice,
-                        stoppingToken);
-                }
-                else if (feed.KrakenPrice != null)
-                {
-                    _logger.LogDebug("⏭️ Kraken price update throttled");
+                    _logger.LogInformation("⏭️ Skipping opportunity detection - need at least 2 exchanges for {TradingPair}", tradingPair);
+                    return;
                 }
 
-                if (feed.CoinbasePrice != null && _throttleService.TryAcquire("PriceUpdate"))
+                // Create a filtered feed view containing only this trading pair
+                // This is required because DetectOpportunityAsync expects a feed with a single trading pair
+                _logger.LogInformation("Creating filtered feed for {TradingPair}", tradingPair);
+                var filteredFeed = _priceAggregation.GetPriceFeed(tradingPair);
+                if (filteredFeed == null)
                 {
-                    _logger.LogInformation("📤 Broadcasting Coinbase price via SignalR: {TradingPair} Bid={Bid} Ask={Ask}",
-                        feed.CoinbasePrice.TradingPair, feed.CoinbasePrice.BidPrice, feed.CoinbasePrice.AskPrice);
-                    await _hubContext.Clients.All.SendAsync(
-                        "ReceivePriceUpdate",
-                        feed.CoinbasePrice,
-                        stoppingToken);
-                }
-                else if (feed.CoinbasePrice != null)
-                {
-                    _logger.LogDebug("⏭️ Coinbase price update throttled");
+                    _logger.LogWarning("⚠️ Could not create filtered feed for {TradingPair}", tradingPair);
+                    return;
                 }
 
+                _logger.LogInformation("✅ Filtered feed created for {TradingPair}, detecting opportunities...", tradingPair);
+                
                 // Detect opportunities - broadcast immediately for lowest latency
-                var opportunities = await _opportunityDetection.DetectOpportunityAsync(feed);
+                var opportunities = await _opportunityDetection.DetectOpportunityAsync(filteredFeed);
+                
+                _logger.LogInformation("🔍 Detected {Count} opportunities for {TradingPair}", opportunities.Count, tradingPair);
+                
+                // ALWAYS broadcast, even if 0 opportunities (frontend needs to know there are comparisons)
+                await _hubContext.Clients.All.SendAsync(
+                    "ReceiveOpportunityBatch",
+                    opportunities,
+                    stoppingToken);
+
                 if (opportunities.Any())
                 {
-                    // Broadcast all opportunities immediately (no batching)
-                    await _hubContext.Clients.All.SendAsync(
-                        "ReceiveOpportunityBatch",
-                        opportunities,
-                        stoppingToken);
-
                     foreach (var opportunity in opportunities)
                     {
                         // Add to history
@@ -102,9 +98,9 @@ public class OpportunityBroadcastService : BackgroundService
                             opportunity.TradingPair,
                             opportunity.EstimatedProfitPercent);
                     }
-
-                    _logger.LogInformation("📤 Broadcasted {Count} opportunities immediately", opportunities.Count);
                 }
+
+                _logger.LogInformation("📤 Broadcasted {Count} opportunities for {TradingPair}", opportunities.Count, tradingPair);
             };
 
             // Wire up opportunity detection events
